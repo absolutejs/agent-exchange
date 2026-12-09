@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "changed",
+					"summary": "Relicensed under the Business Source License 1.1; earlier versions keep their Apache 2.0 license"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.5.2"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Allow a mandate draft to become active before signing so real asynchronous passkey approval preserves the exact reviewed draft; retain fresh approval, expiry, issuer and grant checks.",
 					"symbols": [

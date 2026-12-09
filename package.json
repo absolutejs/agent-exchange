@@ -1,9 +1,9 @@
 {
   "name": "@absolutejs/agent-exchange",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "Verified, model-blind sensitive-value exchange for humans and agents using Agency, A2A, and E2EE.",
   "type": "module",
-  "license": "Apache-2.0",
+  "license": "BUSL-1.1",
   "author": "Alex Kahn",
   "repository": {
     "type": "git",
