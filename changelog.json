@@ -6,6 +6,16 @@
 			"changes": [
 				{
 					"kind": "changed",
+					"summary": "Depends on @absolutejs/e2ee 0.8.0, so an app installs one copy of each instead of a nested older one"
+				}
+			],
+			"date": "2026-12-09",
+			"version": "0.5.3"
+		},
+		{
+			"changes": [
+				{
+					"kind": "changed",
 					"summary": "Relicensed under the Business Source License 1.1; earlier versions keep their Apache 2.0 license"
 				}
 			],
