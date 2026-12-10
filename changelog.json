@@ -6,6 +6,28 @@
 			"changes": [
 				{
 					"kind": "fixed",
+					"summary": "Depends on @absolutejs/agency 0.8.0 and @absolutejs/a2a 0.4.0, so an app installs one copy of each instead of a nested older one"
+				},
+				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Upgrade drizzle-orm (and drizzle-kit) to 1.0.0-rc.6 alongside this release.",
+						"manual": true
+					},
+					"summary": "Requires drizzle-orm 1.0.0-rc.6 or newer as a peer (>=1.0.0-rc.6 <2): @absolutejs/agency 0.8.0, which this package now depends on, loads drizzle-orm and is typed against rc.6",
+					"symbols": [
+						"createAgentExchangeSender",
+						"createAgentExchangeReceiver"
+					]
+				}
+			],
+			"date": "2026-12-10",
+			"version": "0.6.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "fixed",
 					"summary": "Builds its manifest settings with typebox 1.x, which @absolutejs/manifest 0.10 requires; with @sinclair/typebox, setting defaults were skipped",
 					"symbols": [
 						"manifest"
