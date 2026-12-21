@@ -37,6 +37,19 @@ export {
   clearAgentExchangeHealthLog,
   type AgentExchangeHealthEvent,
 } from "./healthLog";
+/* For Agent Exchange providers (the broker, OAuth, permissions, the local
+ * relay) to record into the same log, so their checks sit beside these. */
+export {
+  agentExchangeFailureKind,
+  recordAgentExchangeCall,
+  recordAgentExchangeFailure,
+  recordAgentExchangeProblem,
+  recordAgentExchangeSuccess,
+  watchAgentExchangeCalls,
+  type AgentExchangeFailureKind,
+  type AgentExchangeHealthSeries,
+  type AgentExchangeWatchOptions,
+} from "./healthLog";
 
 export type AgentExchangeHealthCheckName =
   | "agent_exchange_store"
@@ -51,6 +64,10 @@ export type AgentExchangeHealthCheckName =
   | "agent_exchange_replay"
   | "agent_exchange_sink"
   | "agent_exchange_mandates"
+  | "agent_exchange_broker"
+  | "agent_exchange_oauth"
+  | "agent_exchange_permissions"
+  | "agent_exchange_relay"
   | "agent_exchange_leaks";
 
 export type AgentExchangeHealthOptions = {
@@ -88,6 +105,7 @@ const LASTING: readonly AgentExchangeHealthEvent["kind"][] = [
   "schema",
 ];
 const REASONS: Partial<Record<AgentExchangeFailureKind, string>> = {
+  expired: ": the credentials it hands out have expired",
   invalid: ": it returns values the exchange can't use",
   busy: ": it is rate limiting or out of capacity",
   conflict: ": writes keep colliding",
@@ -419,6 +437,64 @@ export const createAgentExchangeHealthChecks = (
     },
   );
 
+  part(
+    "agent_exchange_broker",
+    "broker",
+    {
+      summary:
+        "The token-confined broker's store, credential resolver or provider calls fail, or resolve expired credentials, so brokered operations can't run. Expired credentials for one account only count when they keep coming.",
+      title: "Agent exchange token broker",
+    },
+    {
+      failed: "The token broker failed",
+      working: "The token broker answers",
+    },
+  );
+
+  part(
+    "agent_exchange_oauth",
+    "oauth",
+    {
+      summary:
+        "The OAuth provider's pushed-authorization or token endpoint, the authorization session store or the DPoP signer fails. A refused client fails at once; one code that can't be redeemed (expired, already used) only counts when they keep failing.",
+      title: "Agent exchange OAuth",
+    },
+    {
+      failed: "The OAuth handoff failed",
+      working: "The OAuth handoff answers",
+    },
+    // Anyone can send back a stale or reused code.
+    { quiet: "rejected" },
+  );
+
+  part(
+    "agent_exchange_permissions",
+    "permissions",
+    {
+      summary:
+        "The permission store fails, so allow-once and always-allow requests can't be created, found or decided.",
+      title: "Agent exchange permissions",
+    },
+    {
+      failed: "The permission store failed",
+      working: "The permission store answers",
+    },
+  );
+
+  part(
+    "agent_exchange_relay",
+    "relay",
+    {
+      summary:
+        "The local delivery relay store fails, so codes can't reach local recipients.",
+      title: "Agent exchange local relay",
+    },
+    {
+      failed: "The local relay store failed",
+      working: "The local relay store answers",
+    },
+  );
+
   /* A protected value was caught on a surface it must never reach. The catch
    * stopped it, but whatever put it there (a transport, a sink) is broken,
    * so this fails at once, with no grace. */
@@ -443,7 +519,7 @@ export const createAgentExchangeHealthChecks = (
       describe: {
         impact: "degraded",
         summary:
-          "A secret showed up in a delivery receipt or a sink result. Agent Exchange stopped it, but the dependency that returned it is leaking.",
+          "A secret showed up in a delivery receipt, a sink result or a broker provider's result. Agent Exchange stopped it, but the dependency that returned it is leaking.",
         title: "Agent exchange secret leaks",
         ...(options.group &&
           options.describe?.[name]?.audience === "public" && {
