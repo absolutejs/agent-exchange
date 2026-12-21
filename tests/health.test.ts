@@ -13,6 +13,7 @@ import {
   type AgentExchangeHealthCheckName,
 } from "../src/health";
 import {
+  recordAgentExchangeFailure,
   recordAgentExchangeProblem,
   recordAgentExchangeSuccess,
   watchAgentExchangeCalls,
@@ -427,5 +428,21 @@ describe("agent exchange health checks", () => {
       observed: { successes: 1 },
       status: "pass",
     });
+  });
+
+  test("a database that refuses the login fails at once", async () => {
+    for (const refused of [
+      Object.assign(new Error("password authentication failed for user app"), {
+        code: "28P01",
+      }),
+      new Error('password authentication failed for user "app"'),
+    ]) {
+      clearAgentExchangeHealthLog();
+      recordAgentExchangeFailure("store", "receipts.save", refused);
+      expect(await run(settled(), "agent_exchange_store")).toMatchObject({
+        message: "The exchange store failed: it refuses the app's credentials",
+        status: "fail",
+      });
+    }
   });
 });

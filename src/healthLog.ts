@@ -197,6 +197,8 @@ const sqlStateOf = (error: unknown) =>
 
 const SQL_STATES: ReadonlyArray<[RegExp, AgentExchangeFailureKind]> = [
   [/^42P01$|^42703$|^42883$/u, "schema"],
+  // Class 28: the database refused the login (wrong password, no such role).
+  [/^28/u, "credentials"],
   [/^42501$/u, "permission"],
   [/^25006$/u, "readonly"],
   [/^57014$/u, "timeout"],
@@ -234,7 +236,9 @@ const kindOf = (error: unknown): AgentExchangeFailureKind => {
   if (
     status === 401 ||
     status === 403 ||
-    /unauthori[sz]ed|forbidden|invalid api key/iu.test(text)
+    /unauthori[sz]ed|forbidden|invalid api key|password authentication failed/iu.test(
+      text,
+    )
   )
     return "credentials";
   if (status === 429) return "busy";
