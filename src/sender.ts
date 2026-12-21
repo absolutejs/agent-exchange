@@ -4,6 +4,7 @@ import {
   type ActionRequestInput,
 } from "@absolutejs/agency";
 import { AgentExchangeError } from "./errors";
+import { recordAgentExchangeCall, watchAgentExchangeCalls } from "./healthLog";
 import { assertNoSensitiveValue } from "./leakage";
 import {
   agentExchangeApprovalChallenge,
@@ -139,7 +140,47 @@ const validReceipt = (
   receipt.consentId.trim().length > 0 &&
   (receipt.reference === undefined || receipt.reference.trim().length > 0);
 
-export const createAgentExchangeSender = (
+/* Codes a recipient answers with when it decides "no": the delivery worked. */
+const RECIPIENT_DECISIONS: ReadonlySet<string> = new Set([
+  "consent_failed",
+  "high_risk_denied",
+  "invalid_request",
+  "mandate_exhausted",
+  "mandate_invalid",
+  "mandate_revoked",
+  "replay_detected",
+]);
+
+const recipientDecided = (error: unknown) =>
+  error instanceof AgentExchangeError && RECIPIENT_DECISIONS.has(error.code);
+
+/* Agency refusing (a kill switch, an expired lease, a denied action) is a
+ * decision, and an exchange error thrown inside `execute` belongs to the
+ * dependency that raised it. Neither is Agency failing. */
+const notAgencyFault = (error: unknown) =>
+  error instanceof AgentExchangeError ||
+  (error instanceof Object && Reflect.get(error, "code") === "agency-refused");
+
+const watchedSenderOptions = (
+  unwatched: AgentExchangeSenderOptions,
+): AgentExchangeSenderOptions => ({
+  ...unwatched,
+  agency: watchAgentExchangeCalls("agency", unwatched.agency, {
+    skip: notAgencyFault,
+  }),
+  ...(unwatched.approvalProvider && {
+    approvalProvider: watchAgentExchangeCalls(
+      "approval",
+      unwatched.approvalProvider,
+      // A passkey the person cancels or fails is an answer.
+      { infrastructureOnly: ["verify"] },
+    ),
+  }),
+  e2ee: watchAgentExchangeCalls("seal", unwatched.e2ee),
+  store: watchAgentExchangeCalls("store", unwatched.store),
+});
+
+const senderWith = (
   options: AgentExchangeSenderOptions,
 ): AgentExchangeSender => {
   const now = options.now ?? Date.now;
@@ -333,7 +374,19 @@ export const createAgentExchangeSender = (
           Awaited<ReturnType<typeof options.source.read>> | undefined;
         try {
           try {
-            sensitive = await options.source.read(exchange);
+            sensitive = await recordAgentExchangeCall(
+              "source",
+              "read",
+              () => options.source.read(exchange),
+              (value) => {
+                try {
+                  validateSensitiveValue(value, exchange, maxSecretBytes);
+                  return true;
+                } catch {
+                  return false;
+                }
+              },
+            );
             validateSensitiveValue(sensitive, exchange, maxSecretBytes);
           } catch (error) {
             if (
@@ -346,13 +399,20 @@ export const createAgentExchangeSender = (
           }
 
           let recipientKey;
+          const usableKey = (
+            key: Awaited<ReturnType<typeof options.keyDirectory.resolve>>,
+          ) =>
+            key.keyId.trim().length > 0 &&
+            key.publicKey instanceof Uint8Array &&
+            key.publicKey.length > 0;
           try {
-            recipientKey = await options.keyDirectory.resolve(exchange);
-            if (
-              recipientKey.keyId.trim().length === 0 ||
-              !(recipientKey.publicKey instanceof Uint8Array) ||
-              recipientKey.publicKey.length === 0
-            ) {
+            recipientKey = await recordAgentExchangeCall(
+              "keys",
+              "resolve",
+              () => options.keyDirectory.resolve(exchange),
+              usableKey,
+            );
+            if (!usableKey(recipientKey)) {
               throw new Error("invalid key");
             }
           } catch {
@@ -373,17 +433,24 @@ export const createAgentExchangeSender = (
 
           let receipt: AgentExchangeReceipt;
           try {
-            receipt = await options.transport.deliver({
-              authenticatedContext,
-              envelope,
-              recipientKeyId: recipientKey.keyId,
-              request: exchange,
-            });
+            receipt = await recordAgentExchangeCall(
+              "delivery",
+              "deliver",
+              () =>
+                options.transport.deliver({
+                  authenticatedContext,
+                  envelope,
+                  recipientKeyId: recipientKey.keyId,
+                  request: exchange,
+                }),
+              (delivered) => validReceipt(delivered, exchange),
+              recipientDecided,
+            );
           } catch (error) {
             if (error instanceof AgentExchangeError) throw error;
             throw new AgentExchangeError("transport_failed");
           }
-          assertNoSensitiveValue(receipt, sensitive.bytes);
+          assertNoSensitiveValue(receipt, sensitive.bytes, "delivery receipt");
           if (!validReceipt(receipt, exchange)) {
             throw new AgentExchangeError("transport_failed");
           }
@@ -417,3 +484,7 @@ export const createAgentExchangeSender = (
     request,
   });
 };
+
+export const createAgentExchangeSender = (
+  options: AgentExchangeSenderOptions,
+): AgentExchangeSender => senderWith(watchedSenderOptions(options));
