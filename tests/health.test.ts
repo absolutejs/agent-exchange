@@ -445,4 +445,43 @@ describe("agent exchange health checks", () => {
       });
     }
   });
+
+  test("a source that finds nothing is quiet until it keeps happening", async () => {
+    const empty = () =>
+      recordAgentExchangeFailure(
+        "source",
+        "read",
+        new AgentExchangeError("source_failed", {
+          cause: { code: "no_value" },
+        }),
+      );
+    empty();
+    const checks = settled();
+    expect((await run(checks, "agent_exchange_source")).status).toBe("pass");
+    empty();
+    empty();
+    expect(await run(checks, "agent_exchange_source")).toMatchObject({
+      message: expect.stringContaining("it keeps finding nothing to read"),
+      status: "fail",
+    });
+  });
+
+  test("a source's refused login, through its causes, fails at once", async () => {
+    for (const cause of [
+      { cause: { name: "Error", status: 401 }, code: "lookup_failed" },
+      { cause: { code: "AUTHENTICATIONFAILED" }, code: "lookup_failed" },
+    ]) {
+      clearAgentExchangeHealthLog();
+      recordAgentExchangeFailure(
+        "source",
+        "read",
+        new AgentExchangeError("source_failed", { cause }),
+      );
+      expect(await run(settled(), "agent_exchange_source")).toMatchObject({
+        message:
+          "Reading the secret source failed: it refuses the app's credentials",
+        status: "fail",
+      });
+    }
+  });
 });

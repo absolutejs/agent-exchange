@@ -5,6 +5,20 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "AgentExchangeError takes an optional { cause } that says what failed underneath, for health tracking; the message stays fixed. A source that found nothing to read gives a cause whose code is no_value: a new empty failure kind that agent_exchange_source counts only when it keeps happening, so an inbox with no email yet no longer fails the check. A refused IMAP login (AUTHENTICATIONFAILED) counts as refused credentials",
+					"symbols": [
+						"AgentExchangeError",
+						"AgentExchangeFailureKind"
+					]
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.6.4"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "A database that refuses the login (SQL state class 28, such as 28P01 wrong password, or a 'password authentication failed' message) counts as refused credentials, so its check fails at once instead of only warning"
 				}
