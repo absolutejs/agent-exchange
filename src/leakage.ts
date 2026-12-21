@@ -1,4 +1,5 @@
 import { AgentExchangeError } from "./errors";
+import { recordAgentExchangeProblem } from "./healthLog";
 
 const BASE64_ALPHABET =
   "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -74,11 +75,17 @@ export const containsSensitiveValue = (
   );
 };
 
+/** Throws `secret_leak_detected` when `value` carries the secret in any
+ *  common encoding. Name the `surface` (such as "sink result") and a catch is
+ *  also recorded for the `agent_exchange_leaks` health check. */
 export const assertNoSensitiveValue = (
   value: unknown,
   secret: Uint8Array,
+  surface?: string,
 ): void => {
   if (containsSensitiveValue(value, secret)) {
+    if (surface !== undefined)
+      recordAgentExchangeProblem("leaks", surface, "leak");
     throw new AgentExchangeError("secret_leak_detected");
   }
 };

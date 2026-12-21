@@ -5,6 +5,34 @@
 		{
 			"changes": [
 				{
+					"kind": "added",
+					"summary": "assertNoSensitiveValue takes an optional surface name; a caught leak is then recorded for the agent_exchange_leaks health check",
+					"symbols": [
+						"assertNoSensitiveValue"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Health checks: @absolutejs/agent-exchange/health exports createAgentExchangeHealthChecks, with a check per dependency (exchange store, Agency, secret source, recipient keys, encryption, delivery, passkey approval, consent, decryption, replay store, sink, standing mandates) and agent_exchange_leaks for a secret caught on a receipt or sink result. Senders, receivers and mandate authorities record their dependency calls with nothing to wire; decisions such as consent saying no, a caught replay or Agency refusing don't count",
+					"symbols": [
+						"createAgentExchangeHealthChecks"
+					]
+				},
+				{
+					"kind": "changed",
+					"summary": "Requires @absolutejs/agency 0.8.1 or newer, whose refusals carry code agency-refused, so the health checks can tell Agency refusing an action from Agency failing"
+				},
+				{
+					"kind": "fixed",
+					"summary": "The README's License section said Apache-2.0; the package is licensed under the Business Source License 1.1 (as package.json and LICENSE always said), and the section now names the Additional Use Grant and the Change Date. The release-compatibility note named the 0.5.x line and e2ee 0.5.x; it now names 0.6.x and e2ee 0.8.x"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.6.1"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Depends on @absolutejs/agency 0.8.0 and @absolutejs/a2a 0.4.0, so an app installs one copy of each instead of a nested older one"
 				},

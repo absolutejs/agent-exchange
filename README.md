@@ -145,13 +145,59 @@ Verification-code retrieval remains absent from model-facing manifests. The
 adapter hands mutable bytes directly to this package for encryption, and this
 package wipes them after delivery.
 
-## License
+## Health checks
 
-Apache-2.0
+`@absolutejs/agent-exchange/health` exports `createAgentExchangeHealthChecks`
+for `@absolutejs/health`. There is nothing to wire: senders, receivers and
+mandate authorities record each call to the dependencies you give them. The
+sender and receiver turn every dependency failure into one safe error code and
+log nothing, so these checks are where a broken vault or consent store shows.
+
+```ts
+import { createHealthChecker, healthPlugin } from "@absolutejs/health";
+import { createAgentExchangeHealthChecks } from "@absolutejs/agent-exchange/health";
+
+const checker = createHealthChecker({
+  checks: createAgentExchangeHealthChecks({
+    // Leave out the parts this app doesn't run.
+    exclude: ["agent_exchange_mandates", "agent_exchange_approval"],
+  }),
+});
+app.use(await healthPlugin({ checker })); // GET /readyz, GET /readyz/describe
+```
+
+| Check                     | Fails when                                                                                                       |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `agent_exchange_store`    | The exchange store fails. Missing tables or refused credentials fail at once.                                    |
+| `agent_exchange_agency`   | Agency fails while requesting, approving, leasing or running. Agency refusing an action doesn't count.           |
+| `agent_exchange_source`   | The secret source throws or returns values the exchange can't use.                                               |
+| `agent_exchange_keys`     | Recipient keys can't be resolved, or resolve to unusable keys.                                                   |
+| `agent_exchange_seal`     | Encrypting for the recipient fails.                                                                              |
+| `agent_exchange_delivery` | Recipients can't be reached or return receipts that don't match. A recipient declining doesn't count. (degraded) |
+| `agent_exchange_approval` | The passkey provider can't start or check approvals. A person cancelling doesn't count. (degraded)               |
+| `agent_exchange_consent`  | The consent store can't be reached or refuses the app. Consent saying no doesn't count.                          |
+| `agent_exchange_open`     | Received envelopes keep failing to open. One bad envelope is quiet.                                              |
+| `agent_exchange_replay`   | The replay store fails. A replay it catches doesn't count.                                                       |
+| `agent_exchange_sink`     | The sink throws or rejects the secret.                                                                           |
+| `agent_exchange_mandates` | The mandate store, signer or verifier fails. A forged, expired, exhausted or revoked mandate doesn't count.      |
+| `agent_exchange_leaks`    | A secret reached a delivery receipt or a sink result. Fails at once, with no startup grace. (degraded)           |
+
+Each dependency is judged by itself. A check warns on any failure in the last
+15 minutes, and fails after 3 in a row with no success between, or when at
+least half of 5 or more calls failed. For 2 minutes after the checks are
+created, a failing check passes as "Starting" with `observed.wouldBe`. All
+checks are for the team; impact is partial outage unless marked. Change any of
+it with `windowMs`, `failAfter`, `graceMs` and `describe`. Messages name
+dependencies, methods and outcome kinds only, never a request, secret or
+principal.
 
 ## Release compatibility
 
-The `0.5.x` line uses the version-bound `@absolutejs/e2ee@0.5.x`
+The `0.6.x` line uses the version-bound `@absolutejs/e2ee@0.8.x`
 certification contract and the separately certified provider runtimes. Provider
 admission remains the host's responsibility; a compatible type does not replace
 release-specific security evidence.
+
+## License
+
+Business Source License 1.1. Production use is free except offering it as a competing hosted secret sharing, credential exchange, or sensitive-value delivery service (such as 1Password, Bitwarden Send, or Doppler); see the Additional Use Grant in [LICENSE](./LICENSE). Converts to Apache 2.0 on December 9, 2030.

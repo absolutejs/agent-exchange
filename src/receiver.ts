@@ -1,6 +1,7 @@
 import { canonicalJson } from "@absolutejs/agency";
 import { agentExchangeContext } from "./context";
 import { AgentExchangeError } from "./errors";
+import { recordAgentExchangeCall, watchAgentExchangeCalls } from "./healthLog";
 import { assertNoSensitiveValue } from "./leakage";
 import type {
   AgentExchangeReceiver,
@@ -15,7 +16,18 @@ import {
   validateSensitiveValue,
 } from "./validation";
 
-export const createAgentExchangeReceiver = (
+const watchedReceiverOptions = (
+  unwatched: AgentExchangeReceiverOptions,
+): AgentExchangeReceiverOptions => ({
+  ...unwatched,
+  // Consent saying no is an answer; only an unreachable consent store counts.
+  consent: watchAgentExchangeCalls("consent", unwatched.consent, {
+    infrastructureOnly: true,
+  }),
+  replay: watchAgentExchangeCalls("replay", unwatched.replay),
+});
+
+const receiverWith = (
   options: AgentExchangeReceiverOptions,
 ): AgentExchangeReceiver => {
   const now = options.now ?? Date.now;
@@ -58,11 +70,13 @@ export const createAgentExchangeReceiver = (
       let plaintext: Uint8Array | undefined;
       try {
         try {
-          plaintext = await options.e2ee.open({
-            envelope: delivery.envelope,
-            expectedContext,
-            recipientKeyHandle: delivery.recipientKeyId,
-          });
+          plaintext = await recordAgentExchangeCall("open", "open", () =>
+            options.e2ee.open({
+              envelope: delivery.envelope,
+              expectedContext,
+              recipientKeyHandle: delivery.recipientKeyId,
+            }),
+          );
           validateSensitiveValue(
             { bytes: plaintext },
             delivery.request,
@@ -90,14 +104,24 @@ export const createAgentExchangeReceiver = (
 
         let result;
         try {
-          result = await options.sink.submit({
-            plaintext,
-            request: delivery.request,
-          });
+          const submitted = plaintext;
+          result = await recordAgentExchangeCall(
+            "sink",
+            "submit",
+            () =>
+              options.sink.submit({
+                plaintext: submitted,
+                request: delivery.request,
+              }),
+            (answer) =>
+              answer.status === "submitted" &&
+              (answer.reference === undefined ||
+                answer.reference.trim().length > 0),
+          );
         } catch {
           throw new AgentExchangeError("sink_failed");
         }
-        assertNoSensitiveValue(result, plaintext);
+        assertNoSensitiveValue(result, plaintext, "sink result");
         if (
           result.status !== "submitted" ||
           (result.reference !== undefined &&
@@ -117,7 +141,7 @@ export const createAgentExchangeReceiver = (
           reference: result.reference,
           status: "submitted",
         });
-        assertNoSensitiveValue(receipt, plaintext);
+        assertNoSensitiveValue(receipt, plaintext, "receipt");
         return receipt;
       } finally {
         plaintext?.fill(0);
@@ -125,3 +149,7 @@ export const createAgentExchangeReceiver = (
     },
   });
 };
+
+export const createAgentExchangeReceiver = (
+  options: AgentExchangeReceiverOptions,
+): AgentExchangeReceiver => receiverWith(watchedReceiverOptions(options));

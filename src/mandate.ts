@@ -1,4 +1,5 @@
 import { AgentExchangeError } from "./errors";
+import { watchAgentExchangeCalls } from "./healthLog";
 import type {
   AgentExchangeMandateActor,
   AgentExchangeMandateGrant,
@@ -281,6 +282,20 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
   readonly store: AgentExchangeMandateStore;
   readonly verifier: AgentExchangeMandateJwsVerifier;
 }): AgentExchangeStandingMandateAuthority => {
+  const dependencies = {
+    signer: watchAgentExchangeCalls("mandates", options.signer, {
+      prefix: "signer.",
+    }),
+    store: watchAgentExchangeCalls("mandates", options.store, {
+      prefix: "store.",
+    }),
+    // A forged or expired mandate is an answer; only an unreachable verifier
+    // (a key set it can't fetch) counts.
+    verifier: watchAgentExchangeCalls("mandates", options.verifier, {
+      infrastructureOnly: true,
+      prefix: "verifier.",
+    }),
+  };
   const allowInsecureLocalhost = options.allowInsecureLocalhost ?? false;
   const allowedAlgorithms = options.allowedAlgorithms ?? ["ES256", "EdDSA"];
   const maxApprovalAgeMs =
@@ -321,7 +336,7 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
       let decoded: string;
       let parsed: unknown;
       try {
-        verified = await options.verifier.verify({
+        verified = await dependencies.verifier.verify({
           compactJws: signedMandate.compactJws,
           expectedIssuer,
           type: AGENT_EXCHANGE_MANDATE_JWS_TYPE,
@@ -355,7 +370,7 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
       ) {
         throw new AgentExchangeError("mandate_invalid");
       }
-      const result = await options.store.consume({
+      const result = await dependencies.store.consume({
         exchangeId: request.exchangeId,
         mandateId: mandate.mandateId,
         now,
@@ -376,13 +391,13 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
     issue: async (input: AgentExchangeStandingMandateInput) => {
       const now = options.now?.() ?? Date.now();
       const mandate = validate({ ...input, issuedAt: now, version: 1 }, now);
-      const compactJws = await options.signer.sign({
+      const compactJws = await dependencies.signer.sign({
         payload: encoder.encode(canonicalize(mandate)),
         type: AGENT_EXCHANGE_MANDATE_JWS_TYPE,
       });
       if (!nonEmpty(compactJws))
         throw new AgentExchangeError("mandate_invalid");
-      const registered = await options.store.register({
+      const registered = await dependencies.store.register({
         expiresAt: mandate.expiresAt,
         issuer: mandate.issuer,
         mandateId: mandate.mandateId,
@@ -392,7 +407,7 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
       return { mandate, signedMandate: { compactJws } };
     },
     revoke: async ({ issuer, mandateId }) =>
-      options.store.revoke({
+      dependencies.store.revoke({
         issuer,
         mandateId,
         now: options.now?.() ?? Date.now(),
