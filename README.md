@@ -166,21 +166,30 @@ const checker = createHealthChecker({
 app.use(await healthPlugin({ checker })); // GET /readyz, GET /readyz/describe
 ```
 
-| Check                     | Fails when                                                                                                       |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `agent_exchange_store`    | The exchange store fails. Missing tables or refused credentials fail at once.                                    |
-| `agent_exchange_agency`   | Agency fails while requesting, approving, leasing or running. Agency refusing an action doesn't count.           |
-| `agent_exchange_source`   | The secret source throws or returns values the exchange can't use.                                               |
-| `agent_exchange_keys`     | Recipient keys can't be resolved, or resolve to unusable keys.                                                   |
-| `agent_exchange_seal`     | Encrypting for the recipient fails.                                                                              |
-| `agent_exchange_delivery` | Recipients can't be reached or return receipts that don't match. A recipient declining doesn't count. (degraded) |
-| `agent_exchange_approval` | The passkey provider can't start or check approvals. A person cancelling doesn't count. (degraded)               |
-| `agent_exchange_consent`  | The consent store can't be reached or refuses the app. Consent saying no doesn't count.                          |
-| `agent_exchange_open`     | Received envelopes keep failing to open. One bad envelope is quiet.                                              |
-| `agent_exchange_replay`   | The replay store fails. A replay it catches doesn't count.                                                       |
-| `agent_exchange_sink`     | The sink throws or rejects the secret.                                                                           |
-| `agent_exchange_mandates` | The mandate store, signer or verifier fails. A forged, expired, exhausted or revoked mandate doesn't count.      |
-| `agent_exchange_leaks`    | A secret reached a delivery receipt or a sink result. Fails at once, with no startup grace. (degraded)           |
+| Check                        | Fails when                                                                                                                         |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `agent_exchange_store`       | The exchange store fails. Missing tables or refused credentials fail at once.                                                      |
+| `agent_exchange_agency`      | Agency fails while requesting, approving, leasing or running. Agency refusing an action doesn't count.                             |
+| `agent_exchange_source`      | The secret source throws or returns values the exchange can't use.                                                                 |
+| `agent_exchange_keys`        | Recipient keys can't be resolved, or resolve to unusable keys.                                                                     |
+| `agent_exchange_seal`        | Encrypting for the recipient fails.                                                                                                |
+| `agent_exchange_delivery`    | Recipients can't be reached or return receipts that don't match. A recipient declining doesn't count. (degraded)                   |
+| `agent_exchange_approval`    | The passkey provider can't start or check approvals. A person cancelling doesn't count. (degraded)                                 |
+| `agent_exchange_consent`     | The consent store can't be reached or refuses the app. Consent saying no doesn't count.                                            |
+| `agent_exchange_open`        | Received envelopes keep failing to open. One bad envelope is quiet.                                                                |
+| `agent_exchange_replay`      | The replay store fails. A replay it catches doesn't count.                                                                         |
+| `agent_exchange_sink`        | The sink throws or rejects the secret.                                                                                             |
+| `agent_exchange_mandates`    | The mandate store, signer or verifier fails. A forged, expired, exhausted or revoked mandate doesn't count.                        |
+| `agent_exchange_broker`      | The token-confined broker's store, credential resolver or provider calls fail. One expired credential only warns.                  |
+| `agent_exchange_oauth`       | The OAuth provider's PAR or token endpoint, session store or DPoP signer fails. A refused client fails at once.                    |
+| `agent_exchange_permissions` | The permission store (allow once, always allow, deny) fails.                                                                       |
+| `agent_exchange_relay`       | The local delivery relay store fails.                                                                                              |
+| `agent_exchange_leaks`       | A secret reached a delivery receipt, a sink result or a broker provider's result. Fails at once, with no startup grace. (degraded) |
+
+The broker, OAuth, permissions and relay checks come from the providers
+(`@absolutejs/agent-exchange-broker`, `-oauth`, `-permissions`, `-local`),
+which record into the same log; leave them out with `exclude` when you don't
+use those providers.
 
 Each dependency is judged by itself. A check warns on any failure in the last
 15 minutes, and fails after 3 in a row with no success between, or when at

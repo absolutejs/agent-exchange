@@ -40,6 +40,10 @@ const ALL: readonly AgentExchangeHealthCheckName[] = [
   "agent_exchange_replay",
   "agent_exchange_sink",
   "agent_exchange_mandates",
+  "agent_exchange_broker",
+  "agent_exchange_oauth",
+  "agent_exchange_permissions",
+  "agent_exchange_relay",
   "agent_exchange_leaks",
 ];
 
@@ -388,5 +392,40 @@ describe("agent exchange health checks", () => {
     const text = JSON.stringify(results);
     expect(text).not.toContain(CODE);
     expect(text).not.toContain("user-requester");
+  });
+
+  test("one expired credential warns; it fails only when they keep coming", async () => {
+    recordAgentExchangeProblem("broker", "credentials.resolve", "expired");
+    const checks = settled();
+    expect(await run(checks, "agent_exchange_broker")).toMatchObject({
+      message:
+        "The token broker failed 1 time in the last 15 min: the credentials it hands out have expired",
+      status: "warn",
+    });
+    recordAgentExchangeProblem("broker", "credentials.resolve", "expired");
+    recordAgentExchangeProblem("broker", "credentials.resolve", "expired");
+    expect((await run(checks, "agent_exchange_broker")).status).toBe("fail");
+  });
+
+  test("a stale OAuth code is quiet; a refused client fails at once", async () => {
+    recordAgentExchangeProblem("oauth", "token", "rejected");
+    const checks = settled();
+    expect((await run(checks, "agent_exchange_oauth")).status).toBe("pass");
+    recordAgentExchangeProblem("oauth", "par", "credentials");
+    expect(await run(checks, "agent_exchange_oauth")).toMatchObject({
+      message: "The OAuth handoff failed: it refuses the app's credentials",
+      status: "fail",
+    });
+  });
+
+  test("providers record through the recorders exported from /health", async () => {
+    const health = await import("../src/health");
+    await health.recordAgentExchangeCall("relay", "store.claim", () =>
+      Promise.resolve(true),
+    );
+    expect(await run(settled(), "agent_exchange_relay")).toMatchObject({
+      observed: { successes: 1 },
+      status: "pass",
+    });
   });
 });
