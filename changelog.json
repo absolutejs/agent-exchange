@@ -5,6 +5,16 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "A database that refuses the login (SQL state class 28, such as 28P01 wrong password, or a 'password authentication failed' message) counts as refused credentials, so its check fails at once instead of only warning"
+				}
+			],
+			"date": "2026-12-21",
+			"version": "0.6.3"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "Health checks for the providers: agent_exchange_broker, agent_exchange_oauth, agent_exchange_permissions and agent_exchange_relay, fed by the token-confined broker, the OAuth handoff, the permission manager and the local relay store. @absolutejs/agent-exchange/health exports its recorders (recordAgentExchangeCall, watchAgentExchangeCalls and the rest) so providers record into the same log, and an expired failure kind for credentials that resolve already expired",
 					"symbols": [
