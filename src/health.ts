@@ -111,6 +111,7 @@ const REASONS: Partial<Record<AgentExchangeFailureKind, string>> = {
   conflict: ": writes keep colliding",
   credentials: ": it refuses the app's credentials",
   down: ": it can't be reached",
+  empty: ": it keeps finding nothing to read",
   full: ": it is out of space",
   permission: ": it refuses the app's role",
   readonly: ": it only accepts reads",
@@ -298,13 +299,15 @@ export const createAgentExchangeHealthChecks = (
     "source",
     {
       summary:
-        "The secret source (a vault or credential broker) can't be read or returns values the exchange can't use, so no exchange can be sent.",
+        "The secret source (an inbox, a vault or a credential broker) can't be read or returns values the exchange can't use, so no exchange can be sent. Finding nothing to read (no email yet) only counts when it keeps happening.",
       title: "Agent exchange secret source",
     },
     {
       failed: "Reading the secret source failed",
       working: "The secret source answers",
     },
+    // Nothing to read yet (no email has arrived) is normal once in a while.
+    { quiet: "empty" },
   );
 
   part(

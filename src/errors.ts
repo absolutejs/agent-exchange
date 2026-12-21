@@ -39,8 +39,14 @@ const messages: Readonly<Record<AgentExchangeErrorCode, string>> = {
 export class AgentExchangeError extends Error {
   override readonly name = "AgentExchangeError";
 
-  constructor(readonly code: AgentExchangeErrorCode) {
-    super(messages[code]);
+  /** `cause` says what failed underneath, for health tracking; the message
+   *  stays the fixed one for `code`. A source that found nothing to read
+   *  (no email yet) gives a cause whose `code` is "no_value". */
+  constructor(
+    readonly code: AgentExchangeErrorCode,
+    options?: { cause?: unknown },
+  ) {
+    super(messages[code], options);
   }
 }
 

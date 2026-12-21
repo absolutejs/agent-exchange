@@ -37,6 +37,7 @@ export type AgentExchangeFailureKind =
   | "conflict"
   | "credentials"
   | "down"
+  | "empty"
   | "error"
   | "expired"
   | "full"
@@ -212,6 +213,8 @@ const kindOf = (error: unknown): AgentExchangeFailureKind => {
   const state = sqlStateOf(error);
   const known = state && SQL_STATES.find(([pattern]) => pattern.test(state));
   if (known) return known[1];
+  // A source that found nothing to read: not broken, unless it keeps happening.
+  if (read(error, "code") === "no_value") return "empty";
   const text = [
     read(error, "name"),
     read(error, "code"),
@@ -236,7 +239,7 @@ const kindOf = (error: unknown): AgentExchangeFailureKind => {
   if (
     status === 401 ||
     status === 403 ||
-    /unauthori[sz]ed|forbidden|invalid api key|password authentication failed/iu.test(
+    /unauthori[sz]ed|forbidden|invalid api key|password authentication failed|AUTHENTICATIONFAILED/iu.test(
       text,
     )
   )
