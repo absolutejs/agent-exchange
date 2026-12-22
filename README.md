@@ -174,6 +174,7 @@ app.use(await healthPlugin({ checker })); // GET /readyz, GET /readyz/describe
 | `agent_exchange_keys`        | Recipient keys can't be resolved, or resolve to unusable keys.                                                                     |
 | `agent_exchange_seal`        | Encrypting for the recipient fails.                                                                                                |
 | `agent_exchange_delivery`    | Recipients can't be reached or return receipts that don't match. A recipient declining doesn't count. (degraded)                   |
+| `agent_exchange_messaging`   | The secure-messaging transport can't send to the device or save its receipts, or receipts don't match. (degraded)                  |
 | `agent_exchange_approval`    | The passkey provider can't start or check approvals. A person cancelling doesn't count. (degraded)                                 |
 | `agent_exchange_consent`     | The consent store can't be reached or refuses the app. Consent saying no doesn't count.                                            |
 | `agent_exchange_open`        | Received envelopes keep failing to open. One bad envelope is quiet.                                                                |
@@ -186,10 +187,17 @@ app.use(await healthPlugin({ checker })); // GET /readyz, GET /readyz/describe
 | `agent_exchange_relay`       | The local delivery relay store fails.                                                                                              |
 | `agent_exchange_leaks`       | A secret reached a delivery receipt, a sink result or a broker provider's result. Fails at once, with no startup grace. (degraded) |
 
-The broker, OAuth, permissions and relay checks come from the providers
-(`@absolutejs/agent-exchange-broker`, `-oauth`, `-permissions`, `-local`),
-which record into the same log; leave them out with `exclude` when you don't
-use those providers.
+The broker, OAuth, permissions, relay and messaging checks come from the
+providers (`@absolutejs/agent-exchange-broker`, `-oauth`, `-permissions`,
+`-local`, `-secure-messaging`), which record into the same log; leave them out
+with `exclude` when you don't use those providers.
+
+Providers record with the recorders exported from `/health`. When a provider's
+error must stay generic, it says the kind with `agentExchangeFailure(kind)`
+(thrown, or passed as `cause`): only that kind and the error's name are read.
+Postgres SQLSTATEs, HTTP statuses, network errors and Redis refusals
+(`NOAUTH`, `WRONGPASS`, `READONLY`, `OOM`, `LOADING`) are classified without
+help.
 
 Each dependency is judged by itself. A check warns on any failure in the last
 15 minutes, and fails after 3 in a row with no success between, or when at

@@ -16,6 +16,7 @@ import {
   type AgentExchangeApprovalProvider,
   type AgentExchangeDelivery,
   type AgentExchangeRequestInput,
+  type AgentExchangeStore,
   type RecipientConsentVerifier,
   type SensitiveValueSink,
   type SensitiveValueSource,
@@ -91,6 +92,7 @@ export const exchangeFixture = async (
     consent?: RecipientConsentVerifier;
     sink?: SensitiveValueSink;
     source?: SensitiveValueSource;
+    wrapStore?: (store: AgentExchangeStore) => AgentExchangeStore;
   } = {},
 ) => {
   const agencyStore = createMemoryAgencyStore();
@@ -98,7 +100,8 @@ export const exchangeFixture = async (
     policy: approvalPolicy(),
     store: agencyStore,
   });
-  const exchangeStore = createMemoryAgentExchangeStore();
+  const memoryStore = createMemoryAgentExchangeStore();
+  const exchangeStore = options.wrapStore?.(memoryStore) ?? memoryStore;
   const replay = createMemoryAgentExchangeReplayStore();
   const keyPair = await generateWebCryptoRecipientKeyPair();
   const e2ee = createWebCryptoEnvelopeProvider({

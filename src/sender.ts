@@ -4,7 +4,11 @@ import {
   type ActionRequestInput,
 } from "@absolutejs/agency";
 import { AgentExchangeError } from "./errors";
-import { recordAgentExchangeCall, watchAgentExchangeCalls } from "./healthLog";
+import {
+  recordAgentExchangeCall,
+  recordAgentExchangeProblem,
+  watchAgentExchangeCalls,
+} from "./healthLog";
 import { assertNoSensitiveValue } from "./leakage";
 import {
   agentExchangeApprovalChallenge,
@@ -172,8 +176,9 @@ const watchedSenderOptions = (
     approvalProvider: watchAgentExchangeCalls(
       "approval",
       unwatched.approvalProvider,
-      // A passkey the person cancels or fails is an answer.
-      { infrastructureOnly: ["verify"] },
+      // A passkey the person cancels or fails is an answer, and so is a
+      // person with no passkey to begin with.
+      { infrastructureOnly: ["begin", "verify"] },
     ),
   }),
   e2ee: watchAgentExchangeCalls("seal", unwatched.e2ee),
@@ -459,6 +464,8 @@ const senderWith = (
               exchange.exchangeId,
             );
             if (existing === undefined) {
+              // Refused the receipt yet holds none: the store is broken.
+              recordAgentExchangeProblem("store", "saveReceipt", "invalid");
               throw new AgentExchangeError("transport_failed");
             }
             return existing;

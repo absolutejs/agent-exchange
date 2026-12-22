@@ -40,12 +40,15 @@ export {
 /* For Agent Exchange providers (the broker, OAuth, permissions, the local
  * relay) to record into the same log, so their checks sit beside these. */
 export {
+  AGENT_EXCHANGE_FAILURE,
+  agentExchangeFailure,
   agentExchangeFailureKind,
   recordAgentExchangeCall,
   recordAgentExchangeFailure,
   recordAgentExchangeProblem,
   recordAgentExchangeSuccess,
   watchAgentExchangeCalls,
+  type AgentExchangeFailureHint,
   type AgentExchangeFailureKind,
   type AgentExchangeHealthSeries,
   type AgentExchangeWatchOptions,
@@ -58,6 +61,7 @@ export type AgentExchangeHealthCheckName =
   | "agent_exchange_keys"
   | "agent_exchange_seal"
   | "agent_exchange_delivery"
+  | "agent_exchange_messaging"
   | "agent_exchange_approval"
   | "agent_exchange_consent"
   | "agent_exchange_open"
@@ -350,6 +354,21 @@ export const createAgentExchangeHealthChecks = (
     {
       failed: "Delivering exchanges failed",
       working: "Recipients accept deliveries",
+    },
+  );
+
+  part(
+    "agent_exchange_messaging",
+    "messaging",
+    {
+      impact: "degraded",
+      summary:
+        "The secure-messaging transport can't send to the recipient's device, can't save or read delivery receipts, or gets receipts that don't match. A recipient that never answers shows up under delivery.",
+      title: "Agent exchange secure messaging",
+    },
+    {
+      failed: "Secure messaging for exchanges failed",
+      working: "Secure messaging sends and keeps receipts",
     },
   );
 

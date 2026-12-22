@@ -5,6 +5,32 @@
 		{
 			"changes": [
 				{
+					"kind": "fixed",
+					"summary": "Consent that answers yes with an unusable grant, and a store that refuses a receipt while holding none, now count as failures; a person with no passkey when approval begins is an answer, not the passkey provider failing",
+					"symbols": [
+						"createAgentExchangeSender",
+						"createAgentExchangeReceiver"
+					]
+				},
+				{
+					"kind": "added",
+					"summary": "Providers can say what kind of failure an error is with agentExchangeFailure(kind), thrown or as a cause; Redis refusals (NOAUTH, WRONGPASS, READONLY, OOM, LOADING) are classified; a secure-messaging series and agent_exchange_messaging check",
+					"symbols": [
+						"agentExchangeFailure",
+						"AGENT_EXCHANGE_FAILURE",
+						"AgentExchangeFailureHint",
+						"AgentExchangeHealthSeries",
+						"AgentExchangeHealthCheckName",
+						"createAgentExchangeHealthChecks"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.6.5"
+		},
+		{
+			"changes": [
+				{
 					"kind": "added",
 					"summary": "AgentExchangeError takes an optional { cause } that says what failed underneath, for health tracking; the message stays fixed. A source that found nothing to read gives a cause whose code is no_value: a new empty failure kind that agent_exchange_source counts only when it keeps happening, so an inbox with no email yet no longer fails the check. A refused IMAP login (AUTHENTICATIONFAILED) counts as refused credentials",
 					"symbols": [
