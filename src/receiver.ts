@@ -1,7 +1,11 @@
 import { canonicalJson } from "@absolutejs/agency";
 import { agentExchangeContext } from "./context";
 import { AgentExchangeError } from "./errors";
-import { recordAgentExchangeCall, watchAgentExchangeCalls } from "./healthLog";
+import {
+  recordAgentExchangeCall,
+  recordAgentExchangeProblem,
+  watchAgentExchangeCalls,
+} from "./healthLog";
 import { assertNoSensitiveValue } from "./leakage";
 import type {
   AgentExchangeReceiver,
@@ -56,14 +60,18 @@ const receiverWith = (
       let consent;
       try {
         consent = await options.consent.assertAllows(delivery.request);
-        if (
-          consent.consentId.trim().length === 0 ||
-          !Number.isSafeInteger(consent.expiresAt) ||
-          consent.expiresAt <= currentTime
-        ) {
-          throw new Error("invalid consent");
-        }
       } catch {
+        throw new AgentExchangeError("consent_failed");
+      }
+      if (
+        typeof consent?.consentId !== "string" ||
+        consent.consentId.trim().length === 0 ||
+        !Number.isSafeInteger(consent.expiresAt) ||
+        consent.expiresAt <= currentTime
+      ) {
+        // It answered "allowed" with a grant that can't be one: the consent
+        // provider is broken, not deciding.
+        recordAgentExchangeProblem("consent", "assertAllows", "invalid");
         throw new AgentExchangeError("consent_failed");
       }
 

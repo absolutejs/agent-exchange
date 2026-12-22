@@ -35,6 +35,7 @@ const ALL: readonly AgentExchangeHealthCheckName[] = [
   "agent_exchange_keys",
   "agent_exchange_seal",
   "agent_exchange_delivery",
+  "agent_exchange_messaging",
   "agent_exchange_approval",
   "agent_exchange_consent",
   "agent_exchange_open",
@@ -483,5 +484,125 @@ describe("agent exchange health checks", () => {
         status: "fail",
       });
     }
+  });
+
+  test("a package's own kind decides, through causes, and the message never shows", async () => {
+    const { agentExchangeFailure } = await import("../src/health");
+    recordAgentExchangeFailure(
+      "oauth",
+      "session-store.load",
+      new Error("OAuth session store failed", {
+        cause: agentExchangeFailure("credentials", "key 7 can't decrypt"),
+      }),
+    );
+    const result = await run(settled(), "agent_exchange_oauth");
+    expect(result).toMatchObject({
+      message: expect.stringContaining("refuses the app's credentials"),
+      status: "fail",
+    });
+    expect(JSON.stringify(result)).not.toContain("key 7");
+  });
+
+  test("a kind that isn't one is ignored", async () => {
+    recordAgentExchangeFailure(
+      "store",
+      "save",
+      Object.assign(new Error("x"), { agentExchangeFailure: "nonsense" }),
+    );
+    expect((await run(settled(), "agent_exchange_store")).status).toBe("warn");
+  });
+
+  test("Redis refusing the password fails at once; out of memory warns as full", async () => {
+    recordAgentExchangeFailure(
+      "mandates",
+      "store.consume",
+      new Error(
+        "WRONGPASS invalid username-password pair or user is disabled.",
+      ),
+    );
+    expect(await run(settled(), "agent_exchange_mandates")).toMatchObject({
+      message: expect.stringContaining("refuses the app's credentials"),
+      status: "fail",
+    });
+    clearAgentExchangeHealthLog();
+    recordAgentExchangeFailure(
+      "replay",
+      "claim",
+      new Error("OOM command not allowed when used memory > 'maxmemory'."),
+    );
+    expect(await run(settled(), "agent_exchange_replay")).toMatchObject({
+      observed: { failures: 1 },
+      status: "warn",
+    });
+  });
+
+  test("secure messaging has its own check", async () => {
+    recordAgentExchangeProblem("messaging", "receipts.save", "down");
+    expect(await run(settled(), "agent_exchange_messaging")).toMatchObject({
+      message: expect.stringContaining("Secure messaging for exchanges failed"),
+      status: "warn",
+    });
+  });
+
+  test("consent that says yes with a grant that can't be one is consent failing", async () => {
+    const broken = await exchangeFixture({
+      consent: {
+        assertAllows: () => ({
+          consentId: " ",
+          expiresAt: Date.now() + 60_000,
+        }),
+      },
+    });
+    await expect(exchangeOnce(broken)).rejects.toThrow(
+      "Recipient consent did not authorize this exchange.",
+    );
+    expect(await run(settled(), "agent_exchange_consent")).toMatchObject({
+      message: expect.stringContaining("Checking consent failed"),
+      status: "warn",
+    });
+  });
+
+  test("a store that refuses a receipt and holds none is the store failing", async () => {
+    const fixture = await exchangeFixture({
+      wrapStore: (store) => ({
+        ...store,
+        getReceipt: async () => undefined,
+        saveReceipt: async () => false,
+      }),
+    });
+    await expect(exchangeOnce(fixture)).rejects.toThrow();
+    expect(await run(settled(), "agent_exchange_store")).toMatchObject({
+      observed: { failing: ["saveReceipt"] },
+      status: "warn",
+    });
+  });
+
+  test("a person with no passkey to begin with is an answer, not the provider failing", async () => {
+    const fixture = await exchangeFixture({
+      approvalProvider: {
+        begin: () => {
+          throw new Error("no passkey registered for this person");
+        },
+        verify: () => {
+          throw new Error("unreachable");
+        },
+      },
+    });
+    const requested = await fixture.sender.request(
+      requestInput({
+        assurance: {
+          approval: "webauthn-verifier-bound",
+          credential: "sender-constrained",
+          execution: "purpose-bound",
+        },
+      }),
+    );
+    for (let attempt = 0; attempt < 3; attempt += 1)
+      await expect(
+        fixture.sender.beginApproval(requested.exchange.exchangeId),
+      ).rejects.toThrow();
+    expect((await run(settled(), "agent_exchange_approval")).status).toBe(
+      "pass",
+    );
   });
 });

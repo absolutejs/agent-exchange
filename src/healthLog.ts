@@ -22,6 +22,7 @@ export type AgentExchangeHealthSeries =
   | "keys"
   | "leaks"
   | "mandates"
+  | "messaging"
   | "oauth"
   | "open"
   | "permissions"
@@ -209,7 +210,67 @@ const SQL_STATES: ReadonlyArray<[RegExp, AgentExchangeFailureKind]> = [
   [/^40001$|^40P01$/u, "conflict"],
 ];
 
+const FAILURE_KINDS: ReadonlySet<string> = new Set<AgentExchangeFailureKind>([
+  "busy",
+  "conflict",
+  "credentials",
+  "down",
+  "empty",
+  "error",
+  "expired",
+  "full",
+  "invalid",
+  "leak",
+  "permission",
+  "readonly",
+  "rejected",
+  "schema",
+  "timeout",
+]);
+
+const isFailureKind = (value: unknown): value is AgentExchangeFailureKind =>
+  typeof value === "string" && FAILURE_KINDS.has(value);
+
+/** The property a package sets on an error (or its cause) to say what kind of
+ *  failure it is, when only the package knows: a sealing key that can't
+ *  decrypt is "credentials", a corrupt stored row is "invalid". */
+export const AGENT_EXCHANGE_FAILURE = "agentExchangeFailure";
+
+export type AgentExchangeFailureHint = {
+  agentExchangeFailure: AgentExchangeFailureKind;
+};
+
+/**
+ * An error that says its kind, for a package to throw (or pass as `cause`)
+ * when its message must stay generic. Only the name and the kind are read;
+ * the message never reaches the log.
+ */
+export const agentExchangeFailure = (
+  kind: AgentExchangeFailureKind,
+  message = "Agent exchange dependency failed",
+  options: { cause?: unknown; name?: string } = {},
+): Error & AgentExchangeFailureHint => {
+  const error = new Error(
+    message,
+    options.cause === undefined ? undefined : { cause: options.cause },
+  );
+  if (options.name) error.name = options.name;
+  return Object.assign(error, { agentExchangeFailure: kind });
+};
+
+/* Redis answers with an uppercase error prefix (ioredis, node-redis and
+ * Bun's client all keep it in the message). */
+const REDIS_ERRORS: ReadonlyArray<[RegExp, AgentExchangeFailureKind]> = [
+  [/\b(NOAUTH|WRONGPASS)\b/u, "credentials"],
+  [/\bNOPERM\b/u, "permission"],
+  [/\bREADONLY\b/u, "readonly"],
+  [/\bOOM\b/u, "full"],
+  [/\b(LOADING|BUSY|MASTERDOWN)\b/u, "busy"],
+];
+
 const kindOf = (error: unknown): AgentExchangeFailureKind => {
+  const hinted = read(error, AGENT_EXCHANGE_FAILURE);
+  if (isFailureKind(hinted)) return hinted;
   const state = sqlStateOf(error);
   const known = state && SQL_STATES.find(([pattern]) => pattern.test(state));
   if (known) return known[1];
@@ -222,6 +283,8 @@ const kindOf = (error: unknown): AgentExchangeFailureKind => {
   ]
     .filter((part) => typeof part === "string")
     .join(" ");
+  const redis = REDIS_ERRORS.find(([pattern]) => pattern.test(text));
+  if (redis) return redis[1];
   const status = statusOf(error);
   if (
     /TimeoutError|ETIMEDOUT|timed? ?out/iu.test(text) ||
