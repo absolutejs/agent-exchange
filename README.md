@@ -218,3 +218,7 @@ release-specific security evidence.
 ## License
 
 Business Source License 1.1. Production use is free except offering it as a competing hosted secret sharing, credential exchange, or sensitive-value delivery service (such as 1Password, Bitwarden Send, or Doppler); see the Additional Use Grant in [LICENSE](./LICENSE). Converts to Apache 2.0 on December 9, 2030.
+
+### A2A 0.5 delivery
+
+Treat an exchange request as a side effect. Bind the sender and receiver grants independently to verified tenant, caller, intended recipient, destination and exchange ID. Persist the original output of toA2aAgentExchangeMessage for retries. Calling the builder again generates a different message ID. Keep protected content out of the A2A payload. A delivery grant does not authorize opening or fulfilling the exchange.

@@ -95,3 +95,66 @@ describe("A2A Agent Exchange extension", () => {
     ).toHaveLength(1);
   });
 });
+
+test("A2A 0.5 binds delivery to the exact opaque exchange reference", async () => {
+  const { createA2aClient } = await import("@absolutejs/a2a");
+  const fixture = await exchangeFixture();
+  const { exchange } = await fixture.sender.request(requestInput());
+  const message = toA2aAgentExchangeMessage(exchange);
+  let sent = 0;
+  const client = createA2aClient({
+    agentCard: {
+      name: "Agent",
+      description: "Test",
+      version: "1",
+      capabilities: {},
+      defaultInputModes: [],
+      defaultOutputModes: [],
+      skills: [],
+      supportedInterfaces: [
+        {
+          protocolBinding: "JSONRPC",
+          protocolVersion: "1.0",
+          url: "https://agent.test/a2a",
+        },
+      ],
+    },
+    allowedOrigins: ["https://agent.test"],
+    scope: { tenantId: "tenant", callerId: "sender" },
+    execution: {
+      classify: () => "side-effect",
+      authorizeWrite: async (operation) => {
+        expect(operation.params).toEqual({
+          message: JSON.parse(JSON.stringify(message)),
+        });
+        return {
+          approval: {
+            tenant: "tenant",
+            account: "sender",
+            authorizationId: "test",
+            businessKey: exchange.exchangeId,
+            expiresAt: Date.now() + 60000,
+          },
+          ledger: { durable: true, execute: (_, run) => run("fixture-key") },
+        };
+      },
+    },
+    fetch: async (_, init) => {
+      sent++;
+      expect(new Headers(init?.headers).get("idempotency-key")).toBe(
+        "fixture-key",
+      );
+      const request = JSON.parse(String(init?.body));
+      expect(
+        parseA2aAgentExchangeReference(request.params.message).exchangeId,
+      ).toBe(exchange.exchangeId);
+      return Response.json({
+        id: request.id,
+        jsonrpc: "2.0",
+        result: { message: request.params.message },
+      });
+    },
+  });
+  await client.sendMessage({ message });
+  expect(sent).toBe(1);
+});
