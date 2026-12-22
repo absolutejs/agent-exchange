@@ -4,7 +4,7 @@ import type {
 } from "./types";
 
 type MemoryMandateRecord = AgentExchangeMandateRegistration & {
-  readonly exchangeIds: Set<string>;
+  readonly exchangeIds: Map<string, string>;
   revokedAt?: number;
 };
 
@@ -18,20 +18,24 @@ export const createMemoryAgentExchangeMandateStore =
 
     return Object.freeze({
       clear: () => records.clear(),
-      consume: async ({ exchangeId, mandateId, now }) => {
+      consume: async ({ requestDigest, exchangeId, mandateId, now }) => {
         const record = records.get(mandateId);
         if (record === undefined || record.expiresAt <= now) return "unknown";
         if (record.revokedAt !== undefined) return "revoked";
-        if (record.exchangeIds.has(exchangeId)) return "replay";
+        if (!/^[a-f0-9]{64}$/.test(requestDigest)) return "unknown";
+        if (record.exchangeIds.has(exchangeId))
+          return record.exchangeIds.get(exchangeId) === requestDigest
+            ? "consumed"
+            : "replay";
         if (record.exchangeIds.size >= record.maximumUses) return "exhausted";
-        record.exchangeIds.add(exchangeId);
+        record.exchangeIds.set(exchangeId, requestDigest);
         return "consumed";
       },
       register: async (registration) => {
         if (records.has(registration.mandateId)) return false;
         records.set(registration.mandateId, {
           ...structuredClone(registration),
-          exchangeIds: new Set(),
+          exchangeIds: new Map(),
         });
         return true;
       },

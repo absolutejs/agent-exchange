@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/agent-exchange",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Verified, model-blind sensitive-value exchange for humans and agents using Agency, A2A, and E2EE.",
   "type": "module",
   "license": "BUSL-1.1",

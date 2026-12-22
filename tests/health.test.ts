@@ -180,6 +180,7 @@ describe("agent exchange health checks", () => {
         ),
     };
     const sender = createAgentExchangeSender({
+      guard: "synthetic",
       agency: fixture.agency,
       e2ee: fixture.e2ee,
       keyDirectory: {
@@ -249,9 +250,9 @@ describe("agent exchange health checks", () => {
     await exchangeOnce(fixture);
     const [delivery] = fixture.deliveries;
     if (!delivery) throw new Error("no delivery");
-    await expect(fixture.receiver.receive(delivery)).rejects.toThrow(
-      "Agent exchange was already consumed.",
-    );
+    await expect(fixture.receiver.receive(delivery)).resolves.toMatchObject({
+      status: "submitted",
+    });
     expect(await run(settled(), "agent_exchange_replay")).toMatchObject({
       observed: { failures: 0 },
       status: "pass",
@@ -566,7 +567,7 @@ describe("agent exchange health checks", () => {
     const fixture = await exchangeFixture({
       wrapStore: (store) => ({
         ...store,
-        getReceipt: async () => undefined,
+        getReceiptDigest: async () => undefined,
         saveReceipt: async () => false,
       }),
     });

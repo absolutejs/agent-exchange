@@ -52,6 +52,12 @@ export const isAgentExchangeAssurance = (
 ): assurance is AgentExchangeRequestInput["assurance"] => {
   if (typeof assurance !== "object" || assurance === null) return false;
   const value = assurance as Record<string, unknown>;
+  if (
+    Object.keys(value).some(
+      (k) => !["approval", "credential", "execution"].includes(k),
+    )
+  )
+    return false;
   if (value.approval === "webauthn-verifier-bound") {
     return (
       (value.credential === "origin-bound" ||

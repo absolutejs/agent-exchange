@@ -1,3 +1,4 @@
+import type { ExchangeGuard, ExchangeExecution } from "./dispatch";
 import type {
   ActionDecision,
   ActionReceipt,
@@ -139,6 +140,7 @@ export type AgentExchangeMandateConsumeResult =
 
 export type AgentExchangeMandateStore = {
   readonly consume: (input: {
+    readonly requestDigest: string;
     readonly exchangeId: string;
     readonly mandateId: string;
     readonly now: number;
@@ -240,6 +242,7 @@ export type SensitiveValueSinkResult = {
 
 export type SensitiveValueSink = {
   readonly submit: (input: {
+    readonly dispatchKey?: string;
     readonly plaintext: Uint8Array;
     readonly request: AgentExchangeRequest;
   }) => Promise<SensitiveValueSinkResult> | SensitiveValueSinkResult;
@@ -264,6 +267,7 @@ export type AgentExchangeDelivery = {
 };
 
 export type AgentExchangeReceipt = {
+  readonly requestDigest: string;
   readonly assurance: AgentExchangeAssurance;
   readonly completedAt: number;
   readonly consentId: string;
@@ -351,14 +355,18 @@ export type AgentExchangeStore = {
   readonly getByActionId: (
     actionId: string,
   ) => Promise<AgentExchangeRequest | undefined>;
-  readonly getReceipt: (
+  readonly getReceiptDigest: (
     exchangeId: string,
-  ) => Promise<AgentExchangeReceipt | undefined>;
+  ) => Promise<string | undefined>;
   readonly save: (request: AgentExchangeRequest) => Promise<boolean>;
-  readonly saveReceipt: (receipt: AgentExchangeReceipt) => Promise<boolean>;
+  readonly saveReceipt: (receipt: {
+    exchangeId: string;
+    digest: string;
+  }) => Promise<boolean>;
 };
 
 export type AgentExchangeSenderOptions = {
+  readonly guard: ExchangeGuard;
   readonly approvalProvider?: AgentExchangeApprovalProvider;
   readonly agency: Agency;
   readonly allowHighRisk?: (
@@ -376,16 +384,17 @@ export type AgentExchangeSenderOptions = {
   readonly transport: AgentExchangeTransport;
 };
 
-export type AgentExchangeReceiverOptions = {
-  readonly allowInsecureLocalhost?: boolean;
-  readonly consent: RecipientConsentVerifier;
-  readonly e2ee: EnvelopeProvider;
-  readonly maxSecretBytes?: number;
-  readonly maxTtlMs?: number;
-  readonly now?: () => number;
-  readonly replay: AgentExchangeReplayStore;
-  readonly sink: SensitiveValueSink;
-};
+export type AgentExchangeReceiverOptions =
+  ExchangeExecution<AgentExchangeReceipt> & {
+    readonly allowInsecureLocalhost?: boolean;
+    readonly consent: RecipientConsentVerifier;
+    readonly e2ee: EnvelopeProvider;
+    readonly maxSecretBytes?: number;
+    readonly maxTtlMs?: number;
+    readonly now?: () => number;
+
+    readonly sink: SensitiveValueSink;
+  };
 
 export type AgentExchangeSender = {
   readonly approve: (input: {

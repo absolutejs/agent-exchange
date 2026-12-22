@@ -1,4 +1,11 @@
 import {
+  authorizeExchange,
+  checkExchangeGuard,
+  exchangeRequestDigest,
+  validateExchangeReceipt,
+  projectExchangeReference,
+} from "./dispatch";
+import {
   canonicalJson,
   digest,
   type ActionRequestInput,
@@ -31,7 +38,10 @@ import {
   validateSensitiveValue,
 } from "./validation";
 
-const safeRequestInput = (input: AgentExchangeRequestInput, nonce: string) => ({
+const safeRequestInput = (
+  input: AgentExchangeRequestInput | AgentExchangeRequest,
+  nonce: string,
+) => ({
   assurance: input.assurance,
   expiresAt: input.expiresAt,
   maximumUses: 1 as const,
@@ -186,6 +196,7 @@ const watchedSenderOptions = (
 const senderWith = (
   options: AgentExchangeSenderOptions,
 ): AgentExchangeSender => {
+  checkExchangeGuard(options.guard);
   const now = options.now ?? Date.now;
   const maxTtlMs = options.maxTtlMs ?? DEFAULT_EXCHANGE_MAX_TTL_MS;
   const maxSecretBytes = options.maxSecretBytes ?? DEFAULT_MAX_SECRET_BYTES;
@@ -196,6 +207,7 @@ const senderWith = (
   validatePositiveLimit(maxSecretBytes);
 
   const request = async (input: AgentExchangeRequestInput) => {
+    input = structuredClone(input);
     if (
       typeof input.idempotencyKey !== "string" ||
       !input.idempotencyKey.trim()
@@ -220,12 +232,6 @@ const senderWith = (
     const existing = await options.store.getByActionId(
       requested.action.actionId,
     );
-    if (existing !== undefined) {
-      return Object.freeze({
-        decision: requested.decision,
-        exchange: existing,
-      });
-    }
 
     const { idempotencyKey: _hostKey, ...wire } = input;
     const exchange: AgentExchangeRequest = Object.freeze({
@@ -237,9 +243,17 @@ const senderWith = (
       nonce,
       processingMode: input.processingMode ?? "tool-confined",
     });
+    if (existing !== undefined) {
+      if (canonicalJson(existing) !== canonicalJson(exchange))
+        throw new AgentExchangeError("invalid_request");
+      return Object.freeze({ decision: requested.decision, exchange });
+    }
     if (!(await options.store.save(exchange))) {
       const concurrent = await options.store.getByActionId(exchange.actionId);
-      if (concurrent === undefined) {
+      if (
+        concurrent === undefined ||
+        canonicalJson(concurrent) !== canonicalJson(exchange)
+      ) {
         throw new AgentExchangeError("invalid_request");
       }
       return Object.freeze({
@@ -276,7 +290,7 @@ const senderWith = (
   const beginApproval: AgentExchangeSender["beginApproval"] = async (
     exchangeId,
   ) => {
-    const exchange = await options.store.get(exchangeId);
+    const exchange = structuredClone(await options.store.get(exchangeId));
     if (
       exchange === undefined ||
       exchange.assurance.approval !== "webauthn-verifier-bound" ||
@@ -301,7 +315,7 @@ const senderWith = (
     exchangeId,
     response,
   }) => {
-    const exchange = await options.store.get(exchangeId);
+    const exchange = structuredClone(await options.store.get(exchangeId));
     if (
       exchange === undefined ||
       exchange.assurance.approval !== "webauthn-verifier-bound" ||
@@ -357,7 +371,7 @@ const senderWith = (
   };
 
   const issueLease = async (exchangeId: string) => {
-    const exchange = await options.store.get(exchangeId);
+    const exchange = structuredClone(await options.store.get(exchangeId));
     if (exchange === undefined) {
       throw new AgentExchangeError("exchange_not_found");
     }
@@ -369,17 +383,43 @@ const senderWith = (
     exchangeId,
     leaseId,
   }) => {
-    const exchange = await options.store.get(exchangeId);
+    const exchange = structuredClone(await options.store.get(exchangeId));
     if (exchange === undefined) {
       throw new AgentExchangeError("exchange_not_found");
     }
     await requiredWebAuthnEvidence(exchange);
 
+    const action = await options.agency.getAction(exchange.actionId);
+    if (
+      action.action !== "agent_exchange.deliver" ||
+      exchange.exchangeId !== exchangeId ||
+      exchangeId !== "xchg_" + action.actionId.slice(4) ||
+      action.createdAt !== exchange.createdAt ||
+      action.inputDigest !==
+        (await digest(safeRequestInput(exchange, exchange.nonce)))
+    )
+      throw new AgentExchangeError("invalid_request");
+    if (
+      exchange.mandateId &&
+      (await options.agency.inspect()).reviews.some(
+        (r) => r.actionId === exchange.actionId && r.decision === "no-effect",
+      )
+    )
+      throw new AgentExchangeError("mandate_revoked");
+    const requestDigest = await exchangeRequestDigest(exchange);
     const executed = await options.agency.execute({
       actionId: exchange.actionId,
       executor: "agent-exchange:sender",
       leaseId,
       run: async () => {
+        if ((await options.store.getReceiptDigest(exchangeId)) !== undefined)
+          throw new AgentExchangeError("transport_failed");
+        const grant = await authorizeExchange(
+          options.guard,
+          exchange,
+          "source",
+          now,
+        );
         let sensitive:
           Awaited<ReturnType<typeof options.source.read>> | undefined;
         try {
@@ -387,7 +427,7 @@ const senderWith = (
             sensitive = await recordAgentExchangeCall(
               "source",
               "read",
-              () => options.source.read(exchange),
+              () => options.source.read(structuredClone(exchange)),
               (value) => {
                 try {
                   validateSensitiveValue(value, exchange, maxSecretBytes);
@@ -419,7 +459,7 @@ const senderWith = (
             recipientKey = await recordAgentExchangeCall(
               "keys",
               "resolve",
-              () => options.keyDirectory.resolve(exchange),
+              () => options.keyDirectory.resolve(structuredClone(exchange)),
               usableKey,
             );
             if (!usableKey(recipientKey)) {
@@ -441,6 +481,13 @@ const senderWith = (
             throw new AgentExchangeError("protection_failed");
           }
 
+          await authorizeExchange(
+            options.guard,
+            exchange,
+            "transport",
+            now,
+            grant,
+          );
           let receipt: AgentExchangeReceipt;
           try {
             receipt = await recordAgentExchangeCall(
@@ -451,29 +498,38 @@ const senderWith = (
                   authenticatedContext,
                   envelope,
                   recipientKeyId: recipientKey.keyId,
-                  request: exchange,
+                  request: structuredClone(exchange),
                 }),
               (delivered) => validReceipt(delivered, exchange),
               recipientDecided,
             );
           } catch (error) {
-            if (error instanceof AgentExchangeError) throw error;
+            if (error instanceof AgentExchangeError)
+              throw new AgentExchangeError(error.code);
             throw new AgentExchangeError("transport_failed");
           }
           assertNoSensitiveValue(receipt, sensitive.bytes, "delivery receipt");
           if (!validReceipt(receipt, exchange)) {
             throw new AgentExchangeError("transport_failed");
           }
-          if (!(await options.store.saveReceipt(receipt))) {
-            const existing = await options.store.getReceipt(
-              exchange.exchangeId,
-            );
-            if (existing === undefined) {
-              // Refused the receipt yet holds none: the store is broken.
-              recordAgentExchangeProblem("store", "saveReceipt", "invalid");
-              throw new AgentExchangeError("transport_failed");
-            }
-            return existing;
+          receipt = structuredClone(receipt);
+          validateExchangeReceipt(receipt, exchange, requestDigest, now());
+          const { reference, ...fields } = receipt;
+          receipt = {
+            ...fields,
+            ...projectExchangeReference(options.guard, exchange, reference),
+          };
+          assertNoSensitiveValue(receipt, sensitive.bytes, "delivery receipt");
+          const resultHash = await digest(receipt);
+          await options.store.saveReceipt({
+            exchangeId,
+            digest: resultHash,
+          });
+          if (
+            (await options.store.getReceiptDigest(exchangeId)) !== resultHash
+          ) {
+            recordAgentExchangeProblem("store", "saveReceipt", "invalid");
+            throw new AgentExchangeError("transport_failed");
           }
           return receipt;
         } finally {
@@ -482,6 +538,13 @@ const senderWith = (
       },
     });
 
+    validateExchangeReceipt(executed.result, exchange, requestDigest, now());
+    const committed = await options.store.getReceiptDigest(exchangeId);
+    if (
+      committed !== undefined &&
+      committed !== (await digest(executed.result))
+    )
+      throw new AgentExchangeError("transport_failed");
     return Object.freeze({
       agencyReceipt: executed.receipt,
       receipt: executed.result,

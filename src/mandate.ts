@@ -1,3 +1,4 @@
+import { exchangeRequestDigest } from "./dispatch";
 import { AgentExchangeError } from "./errors";
 import { watchAgentExchangeCalls } from "./healthLog";
 import type {
@@ -326,6 +327,7 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
 
   return Object.freeze({
     authorize: async ({ expectedIssuer, request, signedMandate }) => {
+      request = structuredClone(request);
       const now = options.now?.() ?? Date.now();
       validateAgentExchangeRequest(request, {
         allowInsecureLocalhost,
@@ -370,11 +372,18 @@ export const createAgentExchangeStandingMandateAuthority = (options: {
       ) {
         throw new AgentExchangeError("mandate_invalid");
       }
+      const requestDigest = await exchangeRequestDigest(request);
+      const checkedAt = options.now?.() ?? Date.now();
+      if (checkedAt >= request.expiresAt || checkedAt >= mandate.expiresAt)
+        throw new AgentExchangeError("mandate_invalid");
       const result = await dependencies.store.consume({
+        requestDigest,
         exchangeId: request.exchangeId,
         mandateId: mandate.mandateId,
-        now,
+        now: checkedAt,
       });
+      if ((options.now?.() ?? Date.now()) >= request.expiresAt)
+        throw new AgentExchangeError("mandate_invalid");
       if (result === "revoked") throw new AgentExchangeError("mandate_revoked");
       if (result === "exhausted")
         throw new AgentExchangeError("mandate_exhausted");

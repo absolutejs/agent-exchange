@@ -1,8 +1,4 @@
-import type {
-  AgentExchangeReceipt,
-  AgentExchangeRequest,
-  AgentExchangeStore,
-} from "./types";
+import type { AgentExchangeRequest, AgentExchangeStore } from "./types";
 
 const clone = <Value>(value: Value): Value => structuredClone(value);
 
@@ -13,7 +9,7 @@ export type MemoryAgentExchangeStore = AgentExchangeStore & {
 export const createMemoryAgentExchangeStore = (): MemoryAgentExchangeStore => {
   const requests = new Map<string, AgentExchangeRequest>();
   const actionIds = new Map<string, string>();
-  const receipts = new Map<string, AgentExchangeReceipt>();
+  const receipts = new Map<string, string>();
 
   return Object.freeze({
     clear: () => {
@@ -31,7 +27,7 @@ export const createMemoryAgentExchangeStore = (): MemoryAgentExchangeStore => {
         exchangeId === undefined ? undefined : requests.get(exchangeId);
       return request === undefined ? undefined : clone(request);
     },
-    getReceipt: async (exchangeId) => {
+    getReceiptDigest: async (exchangeId) => {
       const receipt = receipts.get(exchangeId);
       return receipt === undefined ? undefined : clone(receipt);
     },
@@ -44,8 +40,9 @@ export const createMemoryAgentExchangeStore = (): MemoryAgentExchangeStore => {
       return true;
     },
     saveReceipt: async (receipt) => {
-      if (receipts.has(receipt.exchangeId)) return false;
-      receipts.set(receipt.exchangeId, clone(receipt));
+      if (!requests.has(receipt.exchangeId) || receipts.has(receipt.exchangeId))
+        return false;
+      receipts.set(receipt.exchangeId, receipt.digest);
       return true;
     },
   });

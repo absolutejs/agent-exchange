@@ -228,3 +228,15 @@ The sender keeps the host business key out of new wire requests. Downstream sink
 ## Migration to 0.7.0
 
 Use Agency 0.9 with a tenant-bound instance, operation authorization, trusted live policy revision and protected results. Review legacy pending actions offline and reissue approvals. Reuse a stable business key and exact inputs. Never automatically resubmit uncertain work. Each exchange requires idempotencyKey. Use A2A 0.6 for Agency-enabled transports.
+
+## Migrating to 0.8
+
+Pause all workers and archive old requests, approvals, consumed use IDs, replay rows and receipts. Reconcile started operations offline. Quarantine old IDs even if a receipt is absent. Use a fresh ID namespace and reissue prepared requests and approvals. The authenticated context now covers creation time and mandate identity. A v2 receipt cannot prove the v3 request digest.
+
+Bind each sender, receiver and broker to a verified tenant and caller. Set `guard` to an object with tenantId, callerId, authorize and projectReference. The host must independently load the approved request by exchangeId, verify this principal, destination, policy revision, revocation and active consent for the requested step, and return { prepared, authorizationId, expiresAt }. Throw on denial. Reuse the same authorization ID through one attempt. Project only safe opaque references or set projectReference to "omit". Keep raw values, tokens and envelopes out of logs and model-visible output.
+
+Receivers and brokers require a durable ledger. Use Reliability’s createPostgresToolLedger with TOOL_LEDGER_SCHEMA_SQL, tenant set to tenantId and account set to callerId. Supply a protected immutable save/load store. All workers for the principal must use the same ledger. The explicit guard value "synthetic" is for isolated tests only. Retire the old replay-only receiver option. Consent checks must be repeatable. Mandates count an exact exchange once and must stay current. Migrate the mandate store before traffic resumes.
+
+Use ledger.pending() for uncertain dispatch. Verify quiescence and the destination outcome before ledger.resolve with the original business key, reviewId, actor, evidence and reason. Confirm only the exact verified receipt including requestDigest or record verified no-effect and obtain a new authorization. A standing mandate requires a new mandate and exchange after no effect. Never automatically resubmit. A completed retry still requires active authorization. Use protected records for later audit after expiration.
+
+The sender stores only a receipt digest in the exchange store. Implement atomic saveReceipt({exchangeId,digest}) and getReceiptDigest(exchangeId). Agency owns the protected result and the operator review path. Reconcile any conflicting digest before releasing a result. Review both sides independently when a transport loses an acknowledgement.

@@ -7,6 +7,30 @@
 				{
 					"kind": "breaking",
 					"migration": {
+						"instruction": "Migrate offline to scoped guards, durable receiver ledgers and digest-only sender receipt fences. Reissue approvals and quarantine legacy exchanges.",
+						"manual": true
+					},
+					"summary": "Bind authorization, mandate uses and protected delivery receipts to exact prepared exchanges.",
+					"symbols": [
+						"createAgentExchangeReceiver",
+						"agentExchangeBinding",
+						"AgentExchangeMandateStore",
+						"SensitiveValueSink",
+						"AgentExchangeReceipt",
+						"AgentExchangeStore",
+						"AgentExchangeSenderOptions",
+						"AgentExchangeReceiverOptions"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.8.0"
+		},
+		{
+			"changes": [
+				{
+					"kind": "breaking",
+					"migration": {
 						"instruction": "Use Agency 0.9 with a tenant-bound instance, operation authorization, trusted live policy revision and protected results. Review legacy pending actions offline and reissue approvals. Reuse a stable business key and exact inputs. Never automatically resubmit uncertain work. Each exchange requires idempotencyKey. Use A2A 0.6 for Agency-enabled transports.",
 						"manual": true
 					},

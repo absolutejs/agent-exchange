@@ -7,6 +7,11 @@ import type {
 
 export const agentExchangeBinding = (request: AgentExchangeRequest) => ({
   actionId: request.actionId,
+  createdAt: request.createdAt,
+  ...(request.mandateId === undefined ? {} : { mandateId: request.mandateId }),
+  ...(request.idempotencyKey === undefined
+    ? {}
+    : { idempotencyKey: request.idempotencyKey }),
   assurance: request.assurance,
   exchangeId: request.exchangeId,
   expiresAt: request.expiresAt,

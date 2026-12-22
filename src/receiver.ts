@@ -2,11 +2,19 @@ import { canonicalJson } from "@absolutejs/agency";
 import { agentExchangeContext } from "./context";
 import { AgentExchangeError } from "./errors";
 import {
+  recordAgentExchangeSuccess,
   recordAgentExchangeCall,
   recordAgentExchangeProblem,
   watchAgentExchangeCalls,
 } from "./healthLog";
 import { assertNoSensitiveValue } from "./leakage";
+import {
+  authorizeExchange,
+  createExchangeDispatch,
+  exchangeRequestDigest,
+  projectExchangeReference,
+  validateExchangeReceipt,
+} from "./dispatch";
 import type {
   AgentExchangeReceiver,
   AgentExchangeReceiverOptions,
@@ -20,144 +28,165 @@ import {
   validateSensitiveValue,
 } from "./validation";
 
-const watchedReceiverOptions = (
-  unwatched: AgentExchangeReceiverOptions,
-): AgentExchangeReceiverOptions => ({
-  ...unwatched,
-  // Consent saying no is an answer; only an unreachable consent store counts.
-  consent: watchAgentExchangeCalls("consent", unwatched.consent, {
-    infrastructureOnly: true,
-  }),
-  replay: watchAgentExchangeCalls("replay", unwatched.replay),
-});
-
-const receiverWith = (
+export function createAgentExchangeReceiver(
   options: AgentExchangeReceiverOptions,
-): AgentExchangeReceiver => {
+): AgentExchangeReceiver {
+  const { guard, e2ee, sink } = options;
   const now = options.now ?? Date.now;
-  const maxTtlMs = options.maxTtlMs ?? DEFAULT_EXCHANGE_MAX_TTL_MS;
-  const maxSecretBytes = options.maxSecretBytes ?? DEFAULT_MAX_SECRET_BYTES;
+  const maxTtlMs = options.maxTtlMs ?? DEFAULT_EXCHANGE_MAX_TTL_MS,
+    maxSecretBytes = options.maxSecretBytes ?? DEFAULT_MAX_SECRET_BYTES;
   validatePositiveLimit(maxTtlMs);
   validatePositiveLimit(maxSecretBytes);
-
-  return Object.freeze({
-    receive: async (delivery) => {
-      const currentTime = now();
-      validateAgentExchangeRequest(delivery.request, {
+  const consent = watchAgentExchangeCalls("consent", options.consent, {
+    infrastructureOnly: true,
+  });
+  const dispatch = createExchangeDispatch<AgentExchangeReceipt>(
+    options,
+    "receiver",
+  );
+  return {
+    async receive(original) {
+      if (
+        !(original.envelope instanceof Uint8Array) ||
+        original.envelope.length > 1048576
+      )
+        throw new AgentExchangeError("invalid_request");
+      const { request, envelope, recipientKeyId, authenticatedContext } =
+        structuredClone(original);
+      validateAgentExchangeRequest(request, {
         allowInsecureLocalhost: options.allowInsecureLocalhost ?? false,
         maxTtlMs,
-        now: currentTime,
+        now: now(),
       });
-
-      const expectedContext = await agentExchangeContext(delivery.request);
+      const expectedContext = await agentExchangeContext(request);
       if (
-        canonicalJson(delivery.authenticatedContext) !==
-        canonicalJson(expectedContext)
-      ) {
+        canonicalJson(authenticatedContext) !== canonicalJson(expectedContext)
+      )
         throw new AgentExchangeError("invalid_request");
+      const grant = await authorizeExchange(guard, request, "receive", now);
+      async function permitted() {
+        try {
+          const current = structuredClone(
+            await consent.assertAllows(structuredClone(request)),
+          );
+          if (
+            typeof current?.consentId !== "string" ||
+            !current.consentId.trim() ||
+            current.consentId.length > 512 ||
+            !Number.isSafeInteger(current.expiresAt) ||
+            current.expiresAt <= now()
+          ) {
+            recordAgentExchangeProblem("consent", "assertAllows", "invalid");
+            throw Error();
+          }
+          return current;
+        } catch {
+          throw new AgentExchangeError("consent_failed");
+        }
       }
-
-      let consent;
+      const first = await permitted();
+      const requestDigest = await exchangeRequestDigest(request);
+      const binding = canonicalJson([
+        recipientKeyId,
+        Array.from(
+          new Uint8Array(
+            await crypto.subtle.digest("SHA-256", new Uint8Array(envelope)),
+          ),
+        ),
+      ]);
       try {
-        consent = await options.consent.assertAllows(delivery.request);
-      } catch {
-        throw new AgentExchangeError("consent_failed");
-      }
-      if (
-        typeof consent?.consentId !== "string" ||
-        consent.consentId.trim().length === 0 ||
-        !Number.isSafeInteger(consent.expiresAt) ||
-        consent.expiresAt <= currentTime
-      ) {
-        // It answered "allowed" with a grant that can't be one: the consent
-        // provider is broken, not deciding.
-        recordAgentExchangeProblem("consent", "assertAllows", "invalid");
-        throw new AgentExchangeError("consent_failed");
-      }
-
-      let plaintext: Uint8Array | undefined;
-      try {
-        try {
-          plaintext = await recordAgentExchangeCall("open", "open", () =>
-            options.e2ee.open({
-              envelope: delivery.envelope,
-              expectedContext,
-              recipientKeyHandle: delivery.recipientKeyId,
-            }),
-          );
-          validateSensitiveValue(
-            { bytes: plaintext },
-            delivery.request,
-            maxSecretBytes,
-          );
-        } catch {
-          throw new AgentExchangeError("open_failed");
-        }
-
-        let consumed: boolean;
-        try {
-          consumed = await options.replay.consume({
-            exchangeId: delivery.request.exchangeId,
-            expiresAt: delivery.request.expiresAt,
-            nonce: delivery.request.nonce,
-            now: currentTime,
-          });
-        } catch {
-          throw new AgentExchangeError("replay_check_failed");
-        }
-        if (!consumed) throw new AgentExchangeError("replay_detected");
-        if (now() >= delivery.request.expiresAt) {
-          throw new AgentExchangeError("invalid_request");
-        }
-
-        let result;
-        try {
-          const submitted = plaintext;
-          result = await recordAgentExchangeCall(
-            "sink",
-            "submit",
-            () =>
-              options.sink.submit({
-                plaintext: submitted,
-                request: delivery.request,
-              }),
-            (answer) =>
-              answer.status === "submitted" &&
-              (answer.reference === undefined ||
-                answer.reference.trim().length > 0),
-          );
-        } catch {
-          throw new AgentExchangeError("sink_failed");
-        }
-        assertNoSensitiveValue(result, plaintext, "sink result");
-        if (
-          result.status !== "submitted" ||
-          (result.reference !== undefined &&
-            result.reference.trim().length === 0)
-        ) {
-          throw new AgentExchangeError("sink_failed");
-        }
-
-        const receipt: AgentExchangeReceipt = Object.freeze({
-          assurance: delivery.request.assurance,
-          completedAt: now(),
-          consentId: consent.consentId,
-          exchangeId: delivery.request.exchangeId,
-          maximumUses: 1,
-          modelObservedSecret: false,
-          processingMode: "tool-confined",
-          reference: result.reference,
-          status: "submitted",
-        });
-        assertNoSensitiveValue(receipt, plaintext, "receipt");
-        return receipt;
-      } finally {
-        plaintext?.fill(0);
+        const receipt = await dispatch(
+          request,
+          grant,
+          async (dispatchKey) => {
+            let plaintext: Uint8Array | undefined;
+            let originalBytes: Uint8Array | undefined;
+            try {
+              try {
+                plaintext = await recordAgentExchangeCall("open", "open", () =>
+                  e2ee.open({
+                    envelope,
+                    expectedContext,
+                    recipientKeyHandle: recipientKeyId,
+                  }),
+                );
+                validateSensitiveValue(
+                  { bytes: plaintext },
+                  request,
+                  maxSecretBytes,
+                );
+                originalBytes = new Uint8Array(plaintext);
+              } catch {
+                throw new AgentExchangeError("open_failed");
+              }
+              const current = await permitted();
+              await authorizeExchange(guard, request, "sink", now, grant);
+              if (
+                current.consentId !== first.consentId ||
+                Math.min(
+                  first.expiresAt,
+                  current.expiresAt,
+                  request.expiresAt,
+                ) <= now()
+              )
+                throw new AgentExchangeError("consent_failed");
+              const submitted = plaintext;
+              let result;
+              try {
+                result = structuredClone(
+                  await recordAgentExchangeCall(
+                    "sink",
+                    "submit",
+                    () =>
+                      sink.submit({
+                        dispatchKey,
+                        plaintext: submitted,
+                        request: structuredClone(request),
+                      }),
+                    (answer) =>
+                      answer.status === "submitted" &&
+                      (answer.reference === undefined ||
+                        answer.reference.trim().length > 0),
+                  ),
+                );
+              } catch {
+                throw new AgentExchangeError("sink_failed");
+              }
+              assertNoSensitiveValue(result, originalBytes, "sink result");
+              if (result.status !== "submitted")
+                throw new AgentExchangeError("sink_failed");
+              const saved: AgentExchangeReceipt = {
+                requestDigest,
+                assurance: request.assurance,
+                completedAt: now(),
+                consentId: first.consentId,
+                exchangeId: request.exchangeId,
+                maximumUses: 1,
+                modelObservedSecret: false,
+                processingMode: "tool-confined",
+                ...projectExchangeReference(guard, request, result.reference),
+                status: "submitted",
+              };
+              assertNoSensitiveValue(saved, originalBytes, "receipt");
+              validateExchangeReceipt(saved, request, requestDigest, now());
+              return saved;
+            } finally {
+              originalBytes?.fill(0);
+              plaintext?.fill(0);
+            }
+          },
+          binding,
+        );
+        validateExchangeReceipt(receipt, request, requestDigest, now());
+        if (receipt.consentId !== first.consentId)
+          throw new AgentExchangeError("consent_failed");
+        recordAgentExchangeSuccess("replay", "execute");
+        return structuredClone(receipt);
+      } catch (error) {
+        if (error instanceof AgentExchangeError) throw error;
+        recordAgentExchangeProblem("replay", "execute", "invalid");
+        throw new AgentExchangeError("replay_check_failed");
       }
     },
-  });
-};
-
-export const createAgentExchangeReceiver = (
-  options: AgentExchangeReceiverOptions,
-): AgentExchangeReceiver => receiverWith(watchedReceiverOptions(options));
+  };
+}

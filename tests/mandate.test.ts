@@ -190,9 +190,25 @@ describe("standing mandates", () => {
         request: request(),
         signedMandate: issued.signedMandate,
       }),
-    ).rejects.toMatchObject({ code: "replay_detected" });
+    ).resolves.toMatchObject({ status: "authorized" });
   });
 
+  test("the same mandate use cannot authorize changed exchange content", async () => {
+    const { authority } = setup();
+    const { signedMandate } = await authority.issue(mandateInput());
+    await authority.authorize({
+      expectedIssuer: issuer,
+      request: request(),
+      signedMandate,
+    });
+    await expect(
+      authority.authorize({
+        expectedIssuer: issuer,
+        request: request({ nonce: "changed" }),
+        signedMandate,
+      }),
+    ).rejects.toMatchObject({ code: "replay_detected" });
+  });
   test("rejects scope substitution and does not burn a valid use", async () => {
     const { authority } = setup();
     const issued = await authority.issue(mandateInput());

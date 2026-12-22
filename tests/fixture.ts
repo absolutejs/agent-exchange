@@ -93,6 +93,7 @@ export const exchangeFixture = async (
     consent?: RecipientConsentVerifier;
     sink?: SensitiveValueSink;
     source?: SensitiveValueSource;
+    guard?: import("../src").ExchangeGuard;
     wrapStore?: (store: AgentExchangeStore) => AgentExchangeStore;
   } = {},
 ) => {
@@ -143,6 +144,7 @@ export const exchangeFixture = async (
       },
     } satisfies SensitiveValueSink);
   const receiver = createAgentExchangeReceiver({
+    guard: "synthetic",
     consent:
       options.consent ??
       ({
@@ -152,10 +154,10 @@ export const exchangeFixture = async (
         }),
       } satisfies RecipientConsentVerifier),
     e2ee,
-    replay,
     sink,
   });
   const sender = createAgentExchangeSender({
+    guard: options.guard ?? "synthetic",
     approvalProvider: options.approvalProvider,
     agency,
     e2ee,

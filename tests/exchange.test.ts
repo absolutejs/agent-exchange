@@ -48,7 +48,7 @@ describe("model-blind agent exchange", () => {
     expect(fixture.submitted).toHaveLength(1);
   });
 
-  test("rejects a replay before invoking the sink again", async () => {
+  test("returns the saved result without invoking the sink again", async () => {
     const fixture = await exchangeFixture();
     const requested = await fixture.sender.request(requestInput());
     const lease = await approveAndLease(fixture.agency, requested.exchange);
@@ -59,7 +59,7 @@ describe("model-blind agent exchange", () => {
 
     await expect(
       fixture.receiver.receive(fixture.deliveries[0]!),
-    ).rejects.toMatchObject({ code: "replay_detected" });
+    ).resolves.toMatchObject({ status: "submitted" });
     expect(fixture.submitted).toEqual([CODE]);
   });
 
@@ -269,6 +269,7 @@ describe("safe failure boundaries", () => {
     let reads = 0;
     const agencyFixture = await exchangeFixture();
     const sender = createAgentExchangeSender({
+      guard: "synthetic",
       agency: agencyFixture.agency,
       e2ee: agencyFixture.e2ee,
       keyDirectory: {
