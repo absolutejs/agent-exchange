@@ -86,7 +86,7 @@ const approvalEvidenceFrom = (
 const agencyAction = (
   input: AgentExchangeRequestInput,
   nonce: string,
-): ActionRequestInput => ({
+): ActionRequestInput & { idempotencyKey: string } => ({
   action: "agent_exchange.deliver",
   actor: {
     agentId: input.requester.agentId,
@@ -120,14 +120,12 @@ const agencyAction = (
 });
 
 const requestNonce = async (input: AgentExchangeRequestInput) =>
-  input.idempotencyKey === undefined
-    ? `nonce_${crypto.randomUUID()}`
-    : `nonce_${await digest({
-        agentId: input.requester.agentId,
-        authority: input.requester.authority,
-        idempotencyKey: input.idempotencyKey,
-        subject: input.requester.subject,
-      })}`;
+  `nonce_${await digest({
+    agentId: input.requester.agentId,
+    authority: input.requester.authority,
+    idempotencyKey: input.idempotencyKey,
+    subject: input.requester.subject,
+  })}`;
 
 const validReceipt = (
   receipt: AgentExchangeReceipt,
@@ -198,6 +196,11 @@ const senderWith = (
   validatePositiveLimit(maxSecretBytes);
 
   const request = async (input: AgentExchangeRequestInput) => {
+    if (
+      typeof input.idempotencyKey !== "string" ||
+      !input.idempotencyKey.trim()
+    )
+      throw new AgentExchangeError("invalid_request");
     const currentTime = now();
     validateAgentExchangeInput(input, {
       allowInsecureLocalhost: options.allowInsecureLocalhost ?? false,
@@ -224,8 +227,9 @@ const senderWith = (
       });
     }
 
+    const { idempotencyKey: _hostKey, ...wire } = input;
     const exchange: AgentExchangeRequest = Object.freeze({
-      ...input,
+      ...wire,
       actionId: requested.action.actionId,
       createdAt: requested.action.createdAt,
       exchangeId: `xchg_${requested.action.actionId.slice(4)}`,
@@ -372,6 +376,7 @@ const senderWith = (
     await requiredWebAuthnEvidence(exchange);
 
     const executed = await options.agency.execute({
+      actionId: exchange.actionId,
       executor: "agent-exchange:sender",
       leaseId,
       run: async () => {

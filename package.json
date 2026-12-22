@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/agent-exchange",
-  "version": "0.6.6",
+  "version": "0.7.0",
   "description": "Verified, model-blind sensitive-value exchange for humans and agents using Agency, A2A, and E2EE.",
   "type": "module",
   "license": "BUSL-1.1",
@@ -62,8 +62,8 @@
     "prepublishOnly": "bun run check:package"
   },
   "dependencies": {
-    "@absolutejs/a2a": "^0.5.0",
-    "@absolutejs/agency": "^0.8.1",
+    "@absolutejs/a2a": "^0.6.0",
+    "@absolutejs/agency": "^0.9.0",
     "@absolutejs/e2ee": "^0.8.1",
     "@absolutejs/manifest": "^0.10.0",
     "typebox": "^1.4.8"

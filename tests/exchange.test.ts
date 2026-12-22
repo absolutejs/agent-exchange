@@ -94,6 +94,7 @@ describe("model-blind agent exchange", () => {
     const second = await fixture.sender.request(input);
 
     expect(second.exchange).toEqual(first.exchange);
+    expect(first.exchange).not.toHaveProperty("idempotencyKey");
     expect((await fixture.agency.inspect()).actions).toHaveLength(1);
   });
 });
@@ -215,7 +216,13 @@ describe("safe failure boundaries", () => {
     ).rejects.toMatchObject({ code: "source_failed" });
     const ledger = JSON.stringify(await fixture.agency.inspect());
     expect(ledger).not.toContain(CODE);
-    expect(ledger).toContain("Sensitive value retrieval failed");
+    expect(ledger).not.toContain("Mailbox failure");
+    expect((await fixture.agency.inspect()).pending).toMatchObject([
+      { leaseId: lease.leaseId },
+    ]);
+    await expect(
+      fixture.agency.issueLease(requested.exchange.actionId),
+    ).rejects.toThrow();
   });
 
   test("redacts a sink error containing the protected value", async () => {

@@ -210,7 +210,7 @@ principal.
 
 ## Release compatibility
 
-The `0.6.x` line uses the version-bound `@absolutejs/e2ee@0.8.x`
+The `0.7.x` line uses the version-bound `@absolutejs/e2ee@0.8.x`
 certification contract and the separately certified provider runtimes. Provider
 admission remains the host's responsibility; a compatible type does not replace
 release-specific security evidence.
@@ -219,6 +219,12 @@ release-specific security evidence.
 
 Business Source License 1.1. Production use is free except offering it as a competing hosted secret sharing, credential exchange, or sensitive-value delivery service (such as 1Password, Bitwarden Send, or Doppler); see the Additional Use Grant in [LICENSE](./LICENSE). Converts to Apache 2.0 on December 9, 2030.
 
-### A2A 0.5 delivery
+### A2A 0.6 delivery
 
 Treat an exchange request as a side effect. Bind the sender and receiver grants independently to verified tenant, caller, intended recipient, destination and exchange ID. Persist the original output of toA2aAgentExchangeMessage for retries. Calling the builder again generates a different message ID. Keep protected content out of the A2A payload. A delivery grant does not authorize opening or fulfilling the exchange.
+
+The sender keeps the host business key out of new wire requests. Downstream sinks should use the exchange ID for delivery deduplication. Resolve pending Agency claims with verified evidence before authorizing any further work.
+
+## Migration to 0.7.0
+
+Use Agency 0.9 with a tenant-bound instance, operation authorization, trusted live policy revision and protected results. Review legacy pending actions offline and reissue approvals. Reuse a stable business key and exact inputs. Never automatically resubmit uncertain work. Each exchange requires idempotencyKey. Use A2A 0.6 for Agency-enabled transports.

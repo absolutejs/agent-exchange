@@ -76,7 +76,7 @@ export const isAgentExchangeAssurance = (
 };
 
 export const validateAgentExchangeInput = (
-  input: AgentExchangeRequestInput,
+  input: AgentExchangeRequestInput | AgentExchangeRequest,
   options: {
     readonly allowInsecureLocalhost: boolean;
     readonly allowedProcessingModes: readonly SecretProcessingMode[];

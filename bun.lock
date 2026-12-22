@@ -5,8 +5,8 @@
     "": {
       "name": "@absolutejs/agent-exchange",
       "dependencies": {
-        "@absolutejs/a2a": "^0.5.0",
-        "@absolutejs/agency": "^0.8.1",
+        "@absolutejs/a2a": "^0.6.0",
+        "@absolutejs/agency": "^0.9.0",
         "@absolutejs/e2ee": "^0.8.1",
         "@absolutejs/manifest": "^0.10.0",
         "typebox": "^1.4.8",
@@ -30,9 +30,9 @@
     },
   },
   "packages": {
-    "@absolutejs/a2a": ["@absolutejs/a2a@0.5.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "0.2.3", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/agency": ">=0.8.0 <0.9.0", "@absolutejs/health": ">=0.6.0 <0.8.0", "drizzle-orm": ">=1.0.0-rc.6 <2" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-ajPP4yNDtcEnvSjwgNuFshaCWNWaMRmncOIA1CjSyXBeobZQRJ2i2dzmyrmGRHI+qS52rk2c/O8fw4EuD84yxw=="],
+    "@absolutejs/a2a": ["@absolutejs/a2a@0.6.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "@absolutejs/reliability": "0.2.3", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/agency": ">=0.9.0 <0.10.0", "@absolutejs/health": ">=0.6.0 <0.8.0", "drizzle-orm": ">=1.0.0-rc.6 <2" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-aCdby125gOikU5Bn9nfUN2a8gnSpQ54nGwRgMdq/wDLJAHfWJMgzmPONeuHc7UNH/9RpiKoVRxJAHr3KlzgZDA=="],
 
-    "@absolutejs/agency": ["@absolutejs/agency@0.8.1", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "drizzle-orm": ">=1.0.0-rc.6 <2" } }, "sha512-y6FF6b2PF5x5zZrm7rLW16vIYV8fEh+CHOkQrn4uB3o6Jxu2uKl0vnkcFFUdX6r8jGELljSbxDn9Qd1zQgvVJg=="],
+    "@absolutejs/agency": ["@absolutejs/agency@0.9.0", "", { "dependencies": { "@absolutejs/manifest": "^0.10.0", "typebox": "^1.4.8" }, "peerDependencies": { "@absolutejs/health": ">=0.6.0 <0.8.0", "drizzle-orm": ">=1.0.0-rc.6 <2" }, "optionalPeers": ["@absolutejs/health"] }, "sha512-BUCcPOac2z3e1CG/zlC/Z7YGJQ7H3bGquD1i1s3nyQzTvzqDwIRdbyG9fb1Mx+R0E2kf3CzPoeCTtXBPmq9ByQ=="],
 
     "@absolutejs/changelog": ["@absolutejs/changelog@0.9.1", "", { "dependencies": { "typescript": "^5.8.3" }, "bin": { "absolute-changelog": "dist/cli.js" } }, "sha512-IwTgqv/kf8jIdOQnQJaBvdo0a+fBy8jxdKf5dVXwXcEKxtIO7DH5Nssg1hR0alOBksw4vxn8WlLTa4qpvg7UaA=="],
 

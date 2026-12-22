@@ -1,3 +1,4 @@
+import { createMemoryAgencyResults } from "@absolutejs/agency";
 import {
   createAgency,
   createMemoryAgencyStore,
@@ -97,6 +98,10 @@ export const exchangeFixture = async (
 ) => {
   const agencyStore = createMemoryAgencyStore();
   const agency: Agency = createAgency({
+    tenantId: "fixture",
+    policyRevision: () => "v1",
+    authorize: () => true,
+    results: createMemoryAgencyResults(),
     policy: approvalPolicy(),
     store: agencyStore,
   });

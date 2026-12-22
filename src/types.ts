@@ -188,7 +188,7 @@ export type ExchangeResource = {
 export type AgentExchangeRequestInput = {
   readonly assurance: AgentExchangeAssurance;
   readonly expiresAt: number;
-  readonly idempotencyKey?: string;
+  readonly idempotencyKey: string;
   readonly mandateId?: string;
   readonly processingMode?: SecretProcessingMode;
   readonly purpose: string;
@@ -201,8 +201,9 @@ export type AgentExchangeRequestInput = {
 
 export type AgentExchangeRequest = Omit<
   AgentExchangeRequestInput,
-  "processingMode"
+  "processingMode" | "idempotencyKey"
 > & {
+  readonly idempotencyKey?: string;
   readonly actionId: string;
   readonly createdAt: number;
   readonly exchangeId: string;

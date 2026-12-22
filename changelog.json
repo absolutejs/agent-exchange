@@ -5,6 +5,26 @@
 		{
 			"changes": [
 				{
+					"kind": "breaking",
+					"migration": {
+						"instruction": "Use Agency 0.9 with a tenant-bound instance, operation authorization, trusted live policy revision and protected results. Review legacy pending actions offline and reissue approvals. Reuse a stable business key and exact inputs. Never automatically resubmit uncertain work. Each exchange requires idempotencyKey. Use A2A 0.6 for Agency-enabled transports.",
+						"manual": true
+					},
+					"summary": "Migrate to tenant-scoped Agency 0.9 with fenced execution and protected result replay.",
+					"symbols": [
+						"createAgentExchangeSender",
+						"AgentExchangeRequestInput",
+						"AgentExchangeRequest",
+						"validateAgentExchangeInput"
+					]
+				}
+			],
+			"date": "2026-12-22",
+			"version": "0.7.0"
+		},
+		{
+			"changes": [
+				{
 					"kind": "fixed",
 					"summary": "Verify opaque exchange delivery through scoped A2A 0.5 clients"
 				}
