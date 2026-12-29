@@ -1,6 +1,6 @@
 {
   "name": "@absolutejs/agent-exchange",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Verified, model-blind sensitive-value exchange for humans and agents using Agency, A2A, and E2EE.",
   "type": "module",
   "license": "BUSL-1.1",
@@ -37,7 +37,8 @@
       "import": "./dist/manifest.js",
       "default": "./dist/manifest.js"
     },
-    "./manifest.json": "./dist/manifest.json"
+    "./manifest.json": "./dist/manifest.json",
+    "./diagnostics": "./diagnostics.mjs"
   },
   "files": [
     "CHANGELOG.md",
@@ -45,7 +46,8 @@
     "README.md",
     "SECURITY.md",
     "changelog.json",
-    "dist"
+    "dist",
+    "diagnostics.mjs"
   ],
   "publishConfig": {
     "access": "public"
@@ -82,7 +84,9 @@
     "drizzle-orm": ">=1.0.0-rc.6 <2"
   },
   "absolutejs": {
-    "manifestContract": 2
+    "manifestContract": 2,
+    "doctorContract": 1,
+    "doctorHostChecks": true
   },
   "peerDependenciesMeta": {
     "@absolutejs/health": {
